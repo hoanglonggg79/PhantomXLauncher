@@ -479,8 +479,11 @@ def _resilient_download_file(
     adds an explicit timeout and per-file retry with backoff.
 
     Behaviour mirrors the original otherwise: returns False when the file is
-    already valid, returns False on a non-200 response, raises on checksum
-    mismatch or when every attempt fails (so the caller can retry the phase).
+    already valid; raises on a non-200 response, checksum mismatch, or when
+    every attempt fails (so the caller can retry the phase). Never return
+    False for a failed download: nothing re-checks a silently skipped file
+    later, and a missing asset object crashes the game at launch with
+    NoSuchFileException (e.g. assets/objects/... on 1.21.4).
     """
     import lzma
     from minecraft_launcher_lib._helper import (
@@ -529,7 +532,12 @@ def _resilient_download_file(
             )
             try:
                 if response.status_code != 200:
-                    return False
+                    # A skipped file is worse than a failed install: nothing
+                    # re-checks missing files later, so the game would crash
+                    # at launch (NoSuchFileException on an assets/objects/...).
+                    # Raise so the retry loop — and install-level retries —
+                    # get a chance to recover.
+                    raise RuntimeError(f"HTTP {response.status_code} for {url}")
                 with open(path, "wb") as fh:
                     response.raw.decode_content = True
                     if lzma_compressed:

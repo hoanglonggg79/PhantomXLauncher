@@ -20,7 +20,11 @@ from sidecar.services.tasks import TaskContext
 from sidecar.utils import file_ops, path_resolver
 
 MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-ASSETS_BASE = "https://resources.download.minecraft.net"
+# Asset object base — honours the same mirror override as the installer
+# (scr/core.py: ASSET_MIRROR / PHANTOMX_ASSET_MIRROR) so repair downloads from
+# the same source the install used.
+_ASSET_MIRROR = os.environ.get("PHANTOMX_ASSET_MIRROR", "").strip().rstrip("/")
+ASSETS_BASE = f"{_ASSET_MIRROR}/assets" if _ASSET_MIRROR else "https://resources.download.minecraft.net"
 MAX_WORKERS = 6
 
 
@@ -103,7 +107,6 @@ def verify_and_repair(ctx: TaskContext, instance_name: str) -> Dict[str, Any]:
     expected_jar_sha1 = client_dl.get("sha1", "")
     jar_url = client_dl.get("url", "")
 
-    summary["scanned_jar"] += 1
     if not jar_path.exists():
         if jar_url:
             ctx.log(f"⚠️ Thiếu {mc_ver}.jar → thêm vào hàng đợi tải")
@@ -172,70 +175,125 @@ def verify_and_repair(ctx: TaskContext, instance_name: str) -> Dict[str, Any]:
     indexes_dir.mkdir(parents=True, exist_ok=True)
     index_file = indexes_dir / f"{asset_index_id}.json"
 
-    # Smart assets verification:
-    # Hash the index JSON itself. If the index JSON matches SHA-1 and objects folder exists,
-    # assets are considered healthy. This reduces scan time from minutes to seconds.
-    index_ok = False
-    summary["scanned_assets"] = 1
+    objects_dir = game_dir / "assets" / "objects"
+    objects_dir.mkdir(parents=True, exist_ok=True)
+
+    # Verify the index JSON itself. Asset OBJECTS are enumerated later (Step 4b),
+    # once the index is guaranteed readable on disk: a freshly downloaded index
+    # references object files that may never have been downloaded — installs
+    # used to skip failed object downloads silently, which crashed the game at
+    # launch with NoSuchFileException (e.g. panorama_5.png on 1.21.4).
+    index_ready = False
     if not index_file.exists():
+        if asset_index_url:
+            ctx.log(f"⚠️ Thiếu asset index ({asset_index_id}.json) → thêm vào hàng đợi tải")
+            download_queue.append((asset_index_url, index_file, asset_index_sha1))
+            summary["restored_assets"] += 1
+    elif asset_index_sha1 and sha1_file(index_file) != asset_index_sha1:
+        ctx.log(f"⚠️ Asset index ({asset_index_id}.json) lỗi SHA-1 → tải lại")
+        index_file.unlink(missing_ok=True)
         if asset_index_url:
             download_queue.append((asset_index_url, index_file, asset_index_sha1))
             summary["restored_assets"] += 1
-    elif asset_index_sha1:
-        if sha1_file(index_file) == asset_index_sha1:
-            index_ok = True
-            ctx.log(f"✅ Asset index ({asset_index_id}.json) toàn vẹn")
-        else:
-            ctx.log(f"⚠️ Asset index ({asset_index_id}.json) lỗi SHA-1 → tải lại")
-            index_file.unlink(missing_ok=True)
-            if asset_index_url:
-                download_queue.append((asset_index_url, index_file, asset_index_sha1))
-                summary["restored_assets"] += 1
+    else:
+        index_ready = True
+        ctx.log(f"✅ Asset index ({asset_index_id}.json) toàn vẹn")
 
-    objects_dir = game_dir / "assets" / "objects"
-    if not objects_dir.exists():
-        objects_dir.mkdir(parents=True, exist_ok=True)
+    def _scan_asset_objects() -> Tuple[int, List[Tuple[str, Path, str]]]:
+        """(total_objects, download_tasks) — one task per object missing on disk
+        or whose size differs from the index. Existence + size only: hashing
+        every object would turn the scan from seconds into minutes."""
+        try:
+            objects = json.loads(index_file.read_text(encoding="utf-8")).get("objects", {})
+        except (OSError, ValueError) as exc:
+            ctx.log(f"⚠️ Không đọc được asset index ({index_file.name}): {exc}", level="warning")
+            return 0, []
+        tasks: List[Tuple[str, Path, str]] = []
+        for meta in objects.values():
+            h = meta.get("hash", "")
+            if not h:
+                continue
+            dest = objects_dir / h[:2] / h
+            expected_size = meta.get("size", 0)
+            try:
+                healthy = dest.exists() and (
+                    not expected_size or dest.stat().st_size == expected_size
+                )
+            except OSError:
+                healthy = False
+            if not healthy:
+                tasks.append((f"{ASSETS_BASE}/{h[:2]}/{h}", dest, h))
+        return len(objects), tasks
 
     # ── Step 4: Parallel Downloads ────────────────────────────────────────────
     ctx.check_cancelled()
-    total_dl = len(download_queue)
-    if total_dl > 0:
-        ctx.log(f"📥 Bắt đầu tải {total_dl} file cần sửa chữa...")
-        completed_dl = 0
 
-        def _download_file(item: Tuple[str, Path, str]) -> bool:
-            url, dest, expected_hash = item
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            for attempt in range(3):
-                try:
-                    r = requests.get(url, timeout=20, stream=True)
-                    if r.status_code == 200:
-                        tmp = dest.with_suffix(".tmp_dl")
-                        with open(tmp, "wb") as f:
-                            for chunk in r.iter_content(chunk_size=32768):
-                                if chunk:
-                                    f.write(chunk)
-                        if expected_hash:
-                            if sha1_file(tmp) != expected_hash:
-                                tmp.unlink(missing_ok=True)
-                                continue
-                        tmp.replace(dest)
-                        return True
-                except Exception:
-                    time.sleep(0.5)
-            return False
+    def _download_file(item: Tuple[str, Path, str]) -> bool:
+        url, dest, expected_hash = item
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        for attempt in range(3):
+            try:
+                r = requests.get(url, timeout=20, stream=True)
+                if r.status_code == 200:
+                    tmp = dest.with_suffix(".tmp_dl")
+                    with open(tmp, "wb") as f:
+                        for chunk in r.iter_content(chunk_size=32768):
+                            if chunk:
+                                f.write(chunk)
+                    if expected_hash:
+                        if sha1_file(tmp) != expected_hash:
+                            tmp.unlink(missing_ok=True)
+                            continue
+                    tmp.replace(dest)
+                    return True
+            except Exception:
+                time.sleep(0.5)
+        return False
 
+    def _run_downloads(tasks: List[Tuple[str, Path, str]]) -> int:
+        """Download `tasks` in parallel; returns how many files were restored."""
+        if not tasks:
+            return 0
+        total = len(tasks)
+        ctx.log(f"📥 Bắt đầu tải {total} file cần sửa chữa...")
+        completed = 0
+        restored = 0
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            future_to_item = {executor.submit(_download_file, item): item for item in download_queue}
+            future_to_item = {executor.submit(_download_file, item): item for item in tasks}
             for future in as_completed(future_to_item):
                 ctx.check_cancelled()
-                completed_dl += 1
-                ctx.progress(completed_dl, total_dl, f"Đang tải file ({completed_dl}/{total_dl})...")
+                completed += 1
+                ctx.progress(completed, total, f"Đang tải file ({completed}/{total})...")
                 item = future_to_item[future]
                 if future.result():
+                    restored += 1
                     ctx.log(f"  + Tải thành công: {item[1].name}")
                 else:
                     ctx.log(f"  - Thất bại khi tải: {item[1].name}", level="warning")
+        return restored
+
+    _run_downloads(download_queue)
+
+    # ── Step 4b: Scan & restore asset objects ─────────────────────────────────
+    # Runs after the downloads above because the index JSON itself may have just
+    # been (re)downloaded; only now can we enumerate what it references.
+    ctx.check_cancelled()
+    ctx.progress(4, 6, "Kiểm tra file tài nguyên (asset objects)...")
+    if not index_ready and index_file.exists():
+        index_ready = True
+
+    if index_ready:
+        total_objects, object_tasks = _scan_asset_objects()
+        summary["scanned_assets"] = total_objects
+        if object_tasks:
+            ctx.log(
+                f"⚠️ Phát hiện {len(object_tasks)}/{total_objects} file asset thiếu/lỗi kích thước → tải lại"
+            )
+            summary["restored_assets"] += _run_downloads(object_tasks)
+        elif total_objects:
+            ctx.log(f"✅ Toàn vẹn {total_objects} file asset objects")
+    else:
+        ctx.log("⚠️ Bỏ qua kiểm tra asset objects (không tìm thấy asset index)", level="warning")
 
     # ── Step 5: Rebuild Natives ───────────────────────────────────────────────
     ctx.check_cancelled()
