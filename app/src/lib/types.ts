@@ -52,8 +52,6 @@ export interface JavaStatus {
   installs_count: number
 }
 
-// ── Java Runtime Management (Sprint 2) ─────────────────────────────────────
-
 export type JavaSource = 'env_java_home' | 'system_path' | 'registry' | 'system' | 'phantomx' | 'manual'
 
 export interface JavaInstall {
@@ -224,11 +222,6 @@ export interface TaskCompleteEvent {
   timestamp: string
 }
 
-/**
- * Keep-alive frame the sidecar emits every 5s while a task is quiet. It carries
- * no payload: its only job is to reset the client watchdog so a slow task is not
- * mistaken for a dead connection.
- */
 export interface TaskHeartbeatEvent {
   type: 'heartbeat'
   task_id: string
@@ -240,8 +233,6 @@ export type TaskEvent =
   | TaskLogEvent
   | TaskCompleteEvent
   | TaskHeartbeatEvent
-
-// ── Mod Management ─────────────────────────────────────────────────────────
 
 export interface Mod {
   filename: string
@@ -280,8 +271,6 @@ export interface UploadModResponse {
   mod: Mod
   uploaded: boolean
 }
-
-// ── Mod Marketplace (Sprint 3A) ─────────────────────────────────────────────
 
 export type MarketplaceSource = 'modrinth' | 'curseforge'
 
@@ -369,7 +358,6 @@ export interface InstallMarketplaceModPayload {
   file_id: string
   download_url: string
   filename: string
-  /** Compatibility metadata of the selected file; the sidecar rejects mismatches. */
   version_loaders?: string[]
   version_game_versions?: string[]
 }
@@ -380,8 +368,6 @@ export interface InstallMarketplaceModResponse {
   filename: string
   project_title: string
 }
-
-// ── Diagnostics & GDPR Bug Report (Sprint 3A) ──────────────────────────────
 
 export interface SystemSpecs {
   os: string
@@ -413,8 +399,6 @@ export interface BugReportResponse {
   message: string
 }
 
-// ── Update Checker (Sprint 3A) ─────────────────────────────────────────────
-
 export interface UpdateCheckResponse {
   current_version: string
   latest_version: string
@@ -423,8 +407,6 @@ export interface UpdateCheckResponse {
   releases_url: string
   error?: string | null
 }
-
-// ── Supporter Badge System (Sprint 3A++) ─────────────────────────────────────
 
 export interface SupporterVerifyResponse {
   valid: boolean
@@ -447,8 +429,6 @@ export interface SupporterStatus {
   reason?: string
   hwid_mismatch?: boolean
 }
-
-// ── Modpack Installation (Sprint 3B) ─────────────────────────────────────────
 
 export type ModpackFormat = 'curseforge' | 'modrinth' | 'unknown'
 
@@ -475,8 +455,6 @@ export interface ModpackInstallResponse {
   task_id: string
   name: string
 }
-
-// ── Diagnostics & Repair (Sprint 4) ──────────────────────────────────────────
 
 export interface RepairTaskResponse {
   task_id: string

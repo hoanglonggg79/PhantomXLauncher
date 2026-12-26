@@ -49,8 +49,6 @@ export function ModDetailModal() {
   const [lightboxImage, setLightboxImage] = useState<MarketplaceGalleryImage | null>(null)
   const [installing, setInstalling] = useState<boolean>(false)
 
-  // Keep the store's instance selection valid when instances change/disappear.
-  // The store owns it so the version query can be filtered by it.
   useEffect(() => {
     if (!open || instances.length === 0) return
     if (!instances.some((i) => i.name === selectedInstanceName)) {
@@ -58,7 +56,6 @@ export function ModDetailModal() {
     }
   }, [open, instances, selectedInstanceName, setSelectedInstanceName])
 
-  // Select first primary or first available version
   useEffect(() => {
     if (versions.length > 0) {
       setSelectedVersionId(versions[0].id)
@@ -67,7 +64,6 @@ export function ModDetailModal() {
     }
   }, [versions])
 
-  // Reset internal states whenever project changes or modal closes
   useEffect(() => {
     setLightboxImage(null)
     setActiveImageIndex(0)
@@ -82,7 +78,6 @@ export function ModDetailModal() {
     }
   }, [open])
 
-  // Intercept Escape key when lightbox is open to close only the lightbox
   useEffect(() => {
     if (!lightboxImage) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -117,8 +112,6 @@ export function ModDetailModal() {
       fileId: targetFile.id,
       downloadUrl: targetFile.download_url,
       filename: targetFile.filename,
-      // Send the file's own compatibility data so the sidecar can refuse a
-      // loader/version mismatch instead of writing a dead jar into mods/.
       versionLoaders: selectedVersion.loaders,
       versionGameVersions: selectedVersion.game_versions,
     })
@@ -142,10 +135,8 @@ export function ModDetailModal() {
             </div>
           ) : (
             <div className="flex max-h-[90vh] flex-col">
-              {/* Header section */}
               <DialogHeader className="border-b border-white/10 p-6 pb-4">
                 <div className="flex items-start gap-4">
-                  {/* Mod Icon with raw toggle */}
                   <div className="group relative size-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
                     <img
                       src={showRawIcon && project.raw_icon_url ? project.raw_icon_url : project.icon_url || '/icon.png'}
@@ -202,7 +193,6 @@ export function ModDetailModal() {
                     </div>
                   </div>
 
-                  {/* External Link */}
                   {project.web_url && (
                     <Button
                       variant="ghost"
@@ -217,10 +207,8 @@ export function ModDetailModal() {
                 </div>
               </DialogHeader>
 
-              {/* Scrollable Body */}
               <ScrollArea className="flex-1 p-6">
                 <div className="space-y-6">
-                  {/* Screenshots & Gallery Section */}
                   {images.length > 0 && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
@@ -233,7 +221,6 @@ export function ModDetailModal() {
                         </span>
                       </div>
 
-                      {/* Main Featured Carousel Preview */}
                       <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
                         <img
                           src={images[activeImageIndex]?.url || images[activeImageIndex]?.raw_url}
@@ -272,7 +259,6 @@ export function ModDetailModal() {
                         )}
                       </div>
 
-                      {/* Thumbnails Row */}
                       {images.length > 1 && (
                         <div className="flex gap-2 overflow-x-auto pb-1">
                           {images.map((img, idx) => (
@@ -299,7 +285,6 @@ export function ModDetailModal() {
                     </div>
                   )}
 
-                  {/* Categories & Loaders Badges */}
                   <div className="flex flex-wrap gap-1.5">
                     {project.loaders.map((ldr) => (
                       <Badge key={ldr} variant="accent" className="text-[10px]">
@@ -313,7 +298,6 @@ export function ModDetailModal() {
                     ))}
                   </div>
 
-                  {/* Installation Target Section */}
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                     <h4 className="flex items-center gap-2 text-xs font-semibold text-ink">
                       <Sparkles className="size-3.5 text-accent" />
@@ -389,7 +373,6 @@ export function ModDetailModal() {
                       </div>
                     )}
 
-                    {/* Instance Busy Warning */}
                     {isInstanceBusy && (
                       <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-300">
                         <AlertTriangle className="size-4 shrink-0" />
@@ -400,7 +383,6 @@ export function ModDetailModal() {
                     )}
                   </div>
 
-                  {/* Mod Description / Body */}
                   {project.body && (
                     <div className="space-y-2 border-t border-white/10 pt-4">
                       <h4 className="text-xs font-semibold text-muted uppercase">
@@ -415,7 +397,6 @@ export function ModDetailModal() {
                 </div>
               </ScrollArea>
 
-              {/* Footer */}
               <div className="flex items-center justify-between border-t border-white/10 bg-slate-950 p-4 px-6">
                 <div className="text-xs text-muted">
                   {targetFile ? (
@@ -466,7 +447,6 @@ export function ModDetailModal() {
         </DialogContent>
       </Dialog>
 
-      {/* Fullscreen Lightbox for Screenshots — portal to body, outside Dialog tree */}
       {open && lightboxImage &&
         createPortal(
           <div

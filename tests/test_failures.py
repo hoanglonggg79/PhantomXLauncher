@@ -86,7 +86,7 @@ class FailureTests(unittest.TestCase):
         with (patch.object(instances, 'get_instance', return_value=inst),
               patch.object(marketplace._SESSION, 'get', return_value=response)):
             with self.assertRaises(OSError):
-                marketplace.install_mod_task('test', target.name, 'url', 'Example', 'modrinth', self.ctx)
+                marketplace.install_mod_task('test', target.name, 'https://example.org/mod.jar', 'Example', 'modrinth', self.ctx)
         self.assertEqual(target.read_bytes(), b'previous')
         self.assertEqual(list(target.parent.iterdir()), [target])
         response.close.assert_called_once()

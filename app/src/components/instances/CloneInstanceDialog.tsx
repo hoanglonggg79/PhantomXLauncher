@@ -48,7 +48,6 @@ export function CloneInstanceDialog({
   const [copyMods, setCopyMods] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
-  // Initialize or reset input value when dialog opens
   const activeName = newName || defaultName
 
   const nameError = useMemo(() => {

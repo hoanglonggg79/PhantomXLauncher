@@ -18,14 +18,6 @@ BUG_REPORT_WORKER_URL = "https://bugs-report.hoanglonggg79.workers.dev/"
 
 
 def _java_status() -> Dict[str, Any]:
-    """
-    Java status dict for the diagnostics report.
-
-    `core` (sidecar.core_bridge) exposes `check_java()`. Older sidecar builds did
-    not, which surfaced as "Could not check Java status: module
-    'sidecar.core_bridge' has no attribute 'check_java'" and left the whole Java
-    row blank. Query the manager directly in that case instead of giving up.
-    """
     core = get_core()
     check_java = getattr(core, "check_java", None)
     if callable(check_java):
@@ -50,19 +42,12 @@ def _java_status() -> Dict[str, Any]:
         return {"ok": False, "message": str(e), "path": "", "major": None}
 
 
-GPU_DETECT_TIMEOUT = 8  # seconds — 3s was too tight for a cold PowerShell start
+GPU_DETECT_TIMEOUT = 8
 
 _gpu_cache: Optional[str] = None
 
 
 def _gpu_from_registry() -> str:
-    """
-    Read display adapter names straight from the registry.
-
-    No subprocess, so it cannot time out: HKLM\\SYSTEM\\CurrentControlSet\\Control\\
-    Video\\{adapter-guid}\\0000\\DriverDesc. Used as a fallback because `wmic` no
-    longer ships with Windows 11 24H2+.
-    """
     try:
         import winreg
     except ImportError:
@@ -93,11 +78,6 @@ def _gpu_from_registry() -> str:
 
 
 def get_gpu_info() -> str:
-    """
-    GPU name on Windows, cached for the process lifetime (it cannot change).
-
-    Tries PowerShell (8s budget), then the registry, then WMIC.
-    """
     global _gpu_cache
     if _gpu_cache is not None:
         return _gpu_cache
@@ -134,10 +114,6 @@ def get_gpu_info() -> str:
 
 
 def get_system_specs() -> Dict[str, str]:
-    """
-    Gathers environment and hardware specifications for GDPR opt-in diagnostics.
-    """
-    # OS
     os_name = f"{platform.system()} {platform.release()} ({platform.architecture()[0]})"
     try:
         if platform.system() == "Windows":
@@ -146,17 +122,13 @@ def get_system_specs() -> Dict[str, str]:
     except OSError as exc:
         logger.debug(f'Cannot read Windows build: {exc}')
 
-    # CPU
     cpu_name = os.environ.get('PROCESSOR_IDENTIFIER') or platform.processor() or 'Unknown CPU'
 
-    # RAM
     total_ram_gb = round(psutil.virtual_memory().total / (1024 ** 3), 1)
     ram_str = f"{total_ram_gb} GB"
 
-    # GPU
     gpu_str = get_gpu_info()
 
-    # Java
     java_ver_str = "Not detected"
     try:
         java_status = _java_status()
@@ -179,16 +151,12 @@ def get_system_specs() -> Dict[str, str]:
 
 
 def get_latest_log_info(max_lines: int = 40) -> Tuple[Optional[Path], str]:
-    """
-    Finds the most relevant log file (crash-report or sidecar.log) and returns (path, snippet).
-    """
     base_dir = path_resolver.get_base_dir()
     logs_dir = base_dir / "logs"
     sidecar_log = logs_dir / "sidecar.log"
 
     target_log = sidecar_log if sidecar_log.exists() else None
 
-    # Check if there is any recent crash report in instances
     instances_dir = path_resolver.get_instances_dir()
     if instances_dir.exists():
         recent_crashes = []
@@ -205,7 +173,6 @@ def get_latest_log_info(max_lines: int = 40) -> Tuple[Optional[Path], str]:
         return None, "No logs available."
 
     try:
-        # Read last N lines safely
         with open(target_log, "r", encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
             snippet = "".join(lines[-max_lines:]) if lines else "Empty log file."
@@ -215,9 +182,6 @@ def get_latest_log_info(max_lines: int = 40) -> Tuple[Optional[Path], str]:
 
 
 def get_diagnostics_context() -> Dict[str, Any]:
-    """
-    Returns pre-filled specs and log preview for the UI Report Bug dialog.
-    """
     core = get_core()
     app_version = getattr(core, "APP_VERSION", "1.3.0")
     specs = get_system_specs()
@@ -246,10 +210,6 @@ def submit_bug_report(
     include_log: bool = True,
     website: str = "",
 ) -> Dict[str, Any]:
-    """
-    Sends bug report to the Cloudflare Worker proxy according to Spec 1 & Spec 2.
-    """
-    # Bot honeypot check: If bot filled 'website', reject immediately
     if website != "":
         logger.warning("Bot honeypot triggered on submit_bug_report (website field populated).")
         return {"status": "error", "message": "Spam detected."}
@@ -257,7 +217,6 @@ def submit_bug_report(
     core = get_core()
     app_version = getattr(core, "APP_VERSION", "1.3.0")
 
-    # Construct user message
     parts = []
     if title:
         parts.append(f"**Lỗi gặp phải:** {title}")
@@ -276,7 +235,7 @@ def submit_bug_report(
     payload = {
         "message": full_message,
         "app_version": app_version,
-        "website": "",  # Honeypot
+        "website": "",
         "include_specs": include_specs,
         "specs": specs,
         "include_log": include_log,
@@ -285,7 +244,6 @@ def submit_bug_report(
 
     logger.info(f"Submitting bug report to Worker: {BUG_REPORT_WORKER_URL} (include_specs={include_specs}, include_log={include_log})")
 
-    # Spec 1: multipart/form-data if include_log is True and file exists
     if include_log and log_path and log_path.exists():
         try:
             with open(log_path, "rb") as lf:
@@ -300,7 +258,6 @@ def submit_bug_report(
             logger.error(f"Error sending multipart bug report: {e}")
             raise RuntimeError(f"Không thể kết nối đến máy chủ báo cáo lỗi: {e}")
     else:
-        # Spec 2: application/json
         try:
             headers = {"Content-Type": "application/json"}
             resp = requests.post(BUG_REPORT_WORKER_URL, headers=headers, json=payload, timeout=20)

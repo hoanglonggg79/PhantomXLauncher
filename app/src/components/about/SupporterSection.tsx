@@ -14,8 +14,6 @@ import {
 import { cn } from '@/lib/utils'
 import { useSupporterStore, type SupporterTheme } from '@/store/supporter-store'
 
-// ── Helper ────────────────────────────────────────────────────────────────────
-
 function formatRedeemedAt(iso?: string): string {
   if (!iso) return ''
   try {
@@ -29,9 +27,6 @@ function formatRedeemedAt(iso?: string): string {
   }
 }
 
-// ── Sub-components ────────────────────────────────────────────────────────────
-
-/** State A — chưa nhập key */
 function IdleState({
   tokenInput,
   onTokenChange,
@@ -76,7 +71,6 @@ function IdleState({
   )
 }
 
-/** State B — đang verify */
 function LoadingState() {
   return (
     <div className="flex items-center gap-3 py-2">
@@ -86,7 +80,6 @@ function LoadingState() {
   )
 }
 
-/** State C — active supporter */
 function ActiveState({
   discordId,
   redeemedAt,
@@ -102,7 +95,6 @@ function ActiveState({
 }) {
   return (
     <div className="grid gap-4">
-      {/* Badge row */}
       <div className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5">
         <div
           className="grid size-9 shrink-0 place-items-center rounded-full border border-emerald-400/40 bg-emerald-400/10"
@@ -120,7 +112,6 @@ function ActiveState({
         <span className="text-[10px] uppercase tracking-wider text-emerald-400/70 font-medium">Active</span>
       </div>
 
-      {/* Perks list */}
       <div className="grid gap-1.5">
         <p className="text-[11px] uppercase tracking-wider text-muted font-medium">Đặc quyền tri ân</p>
         {[
@@ -137,7 +128,6 @@ function ActiveState({
         ))}
       </div>
 
-      {/* Theme selector + revoke */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <Sparkles className="size-3.5 shrink-0 text-emerald-400" />
@@ -168,7 +158,6 @@ function ActiveState({
   )
 }
 
-/** State D — lỗi key */
 function ErrorState({
   error,
   tokenInput,
@@ -217,8 +206,6 @@ function ErrorState({
   )
 }
 
-// ── Main Component ────────────────────────────────────────────────────────────
-
 export function SupporterSection() {
   const status = useSupporterStore((s) => s.status)
   const isLoading = useSupporterStore((s) => s.isLoading)
@@ -256,8 +243,6 @@ export function SupporterSection() {
     setTokenInput(v)
     if (verifyError) clearVerifyError()
   }, [verifyError, clearVerifyError])
-
-  // ── Render ──────────────────────────────────────────────────────────────
 
   return (
     <Card

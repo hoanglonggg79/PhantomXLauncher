@@ -22,9 +22,6 @@ import { ModDetailModal } from './ModDetailModal'
 import { ModpackView } from './ModpackView'
 
 
-// Fallback only: the live list comes from the sidecar's version manifest, which
-// is what makes 26.x (and any future scheme) selectable. The hardcoded list used
-// to stop at 1.21.4, so a 26.3 instance could not even filter for its own version.
 const FALLBACK_MC_VERSIONS = [
   '1.21.4',
   '1.21.1',
@@ -81,15 +78,12 @@ export function MarketplaceView() {
   const [localQuery, setLocalQuery] = useState(query)
   const [marketplaceTab, setMarketplaceTab] = useState<'mods' | 'modpacks'>('mods')
 
-  // Trigger initial search if empty
   useEffect(() => {
     if (hits.length === 0 && !loading) {
       void search()
     }
   }, [])
 
-  // Populate the version filter from the manifest instead of a stale constant,
-  // so instances on 26.x can filter for their own version.
   useEffect(() => {
     if (allVersions.length === 0) void loadVersions(false)
   }, [allVersions.length, loadVersions])
@@ -111,7 +105,6 @@ export function MarketplaceView() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      {/* Top Segmented Navigation: Mods vs Modpacks */}
       <div className="glass-toolbar flex items-center justify-between border-b border-white/10 px-6 py-2.5">
         <div className="flex items-center gap-1.5 p-1 bg-surface-muted/50 rounded-lg border border-border/40">
           <button
@@ -155,10 +148,8 @@ export function MarketplaceView() {
         </div>
       ) : (
         <>
-          {/* Search and Filters Header */}
           <div className="glass-toolbar border-b border-white/10 p-6 pb-4">
 
-            {/* Source Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
               <div className="flex items-center gap-2">
                 <Button
@@ -186,7 +177,6 @@ export function MarketplaceView() {
               </div>
             </div>
 
-            {/* Filter controls row */}
             <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-3">
               <div className="relative min-w-[240px] flex-1">
                 <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
@@ -199,7 +189,6 @@ export function MarketplaceView() {
                 />
               </div>
 
-              {/* MC Version Filter */}
               <Select
                 value={mcVersion || 'all'}
                 onValueChange={(val) => {
@@ -223,7 +212,6 @@ export function MarketplaceView() {
                 </SelectContent>
               </Select>
 
-              {/* Loader Filter */}
               <Select
                 value={loader || 'all'}
                 onValueChange={(val) => {
@@ -244,7 +232,6 @@ export function MarketplaceView() {
                 </SelectContent>
               </Select>
 
-              {/* Sort Filter */}
               <Select
                 value={sort}
                 onValueChange={(val) => {
@@ -271,7 +258,6 @@ export function MarketplaceView() {
             </form>
           </div>
 
-          {/* Mod Grid */}
           <div className="flex-1 overflow-y-auto p-6">
             {loading ? (
               <div className="flex h-64 flex-col items-center justify-center gap-3">
@@ -296,7 +282,6 @@ export function MarketplaceView() {
                   >
                     <CardContent className="flex flex-col gap-3 p-4">
                       <div className="flex items-start gap-3">
-                        {/* Mod Icon */}
                         <div className="size-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
                           <img
                             src={mod.icon_url || '/icon.png'}
@@ -336,7 +321,6 @@ export function MarketplaceView() {
                         {plainText(mod.description)}
                       </p>
 
-                      {/* Categories Tags */}
                       <div className="mt-auto flex flex-wrap gap-1">
                         {mod.loaders.map((ldr) => (
                           <span
@@ -362,7 +346,6 @@ export function MarketplaceView() {
             )}
           </div>
 
-          {/* Mod Detail Modal */}
           <ModDetailModal />
         </>
       )}

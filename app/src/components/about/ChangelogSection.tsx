@@ -263,7 +263,6 @@ export function ChangelogSection() {
       </CardHeader>
 
       <CardContent className="space-y-3">
-        {/* New Version Alert Banner */}
         {data?.has_update && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent/10 p-3 text-xs">
             <div className="flex items-center gap-2 min-w-0">
@@ -291,7 +290,6 @@ export function ChangelogSection() {
           </div>
         )}
 
-        {/* Error / Offline Alert */}
         {error && (
           <div className="flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-300">
             <AlertCircle className="size-4 shrink-0" />
@@ -310,7 +308,6 @@ export function ChangelogSection() {
           </div>
         )}
 
-        {/* Loading Spinner */}
         {loading && !data && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted">
             <Loader2 className="size-4 animate-spin text-neon" />
@@ -318,7 +315,6 @@ export function ChangelogSection() {
           </div>
         )}
 
-        {/* Releases list */}
         {data && data.releases.length > 0 && (
           <div className="space-y-2">
             {data.releases.map((release, index) => (

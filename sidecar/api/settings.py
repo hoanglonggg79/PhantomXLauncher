@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from sidecar.services import backgrounds as backgrounds_svc
 from sidecar.services import core_service
 
 router = APIRouter(tags=["settings"])
@@ -44,6 +46,19 @@ def read_changelog(refresh: bool = False) -> Dict[str, Any]:
     """Release notes and updates fetched from GitHub Releases API."""
     from sidecar.services import changelog
     return changelog.get_changelog(force_refresh=refresh)
+
+
+@router.get("/backgrounds")
+def list_backgrounds() -> Dict[str, Any]:
+    return {"backgrounds": [{"id": name} for name in backgrounds_svc.list_backgrounds()]}
+
+
+@router.get("/backgrounds/{filename}")
+def read_background(filename: str):
+    path = backgrounds_svc.resolve_background(filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Background not found")
+    return FileResponse(path)
 
 
 @router.get("/check-update")

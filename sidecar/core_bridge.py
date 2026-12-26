@@ -22,27 +22,13 @@ from scr.core import (
 
 
 def check_java(java_path: str = "") -> dict:
-    """
-    Java status as a dict, for /api/system/diagnostics.
-
-    `MinecraftManager.check_java()` returns a (bool, str) tuple meant for the UI
-    badge; diagnostics needs the resolved path and major version too. Kept here
-    so the diagnostics module can call `core.check_java()` without building its
-    own manager.
-
-    Returns ``{ok, message, path, major}`` — never raises.
-    """
     try:
         from sidecar.services.core_service import get_manager, load_config_raw
 
-        # Reuse the shared manager: constructing a fresh MinecraftManager() would
-        # create BASE_DIR/default as a side effect of a read-only diagnostics call.
         manager = get_manager()
 
         path = (java_path or "").strip()
 
-        # No explicit path: fall back to the one saved in config.json, otherwise
-        # `check_java()` below resolves it — but we still need it for `major`.
         if not path:
             path = str(load_config_raw().get('java_path') or '').strip()
 
@@ -53,8 +39,6 @@ def check_java(java_path: str = "") -> dict:
 
         major = manager.java_version(path) if path and Path(path).is_file() else None
 
-        # Last resort: the scan in the java service sees runtimes that
-        # `find_java()` misses (managed jre-XX folders, Adoptium, Zulu, …).
         if not path:
             try:
                 from sidecar.services.java import scan_java_installations
@@ -73,7 +57,7 @@ def check_java(java_path: str = "") -> dict:
             "path": path or "",
             "major": major,
         }
-    except Exception as exc:  # diagnostics must never fail the whole report
+    except Exception as exc:
         logger.exception('Java diagnostics failed')
         return {"ok": False, "message": str(exc), "path": "", "major": None}
 
@@ -81,7 +65,6 @@ def check_java(java_path: str = "") -> dict:
 if "_CF_API_KEY" in os.environ and "CF_API_KEY" not in os.environ:
     os.environ["CF_API_KEY"] = os.environ["_CF_API_KEY"]
 
-# Similarly for _USER_AGENT and _MAX_CONCURRENT (used by ui_modpack.py, not core.py yet)
 if "_USER_AGENT" in os.environ and "USER_AGENT" not in os.environ:
     os.environ["USER_AGENT"] = os.environ["_USER_AGENT"]
 if "_MAX_CONCURRENT" in os.environ and "MAX_CONCURRENT" not in os.environ:

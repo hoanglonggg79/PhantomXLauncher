@@ -33,13 +33,8 @@ from sidecar.utils.file_ops import (
     safe_write_text,
 )
 
-# Secrets are injected at runtime, never committed. The previous literals lived
-# in git history, so both keys must be treated as compromised and rotated.
-# Nuitka bundles read them from the environment; core_bridge also mirrors the
-# underscore-prefixed variants used by the packaging scripts.
 CF_API_KEY = os.environ.get("CF_API_KEY", "")
 CURSEFORGE_WORKER_URL = "https://curseforge-proxy.hoanglonggg79.workers.dev"
-# Same shipped-by-default client token as marketplace.py; env overrides it.
 CURSEFORGE_CLIENT_TOKEN = os.environ.get(
     "PHANTOMX_CF_CLIENT_TOKEN", "ptx_548e813da32dc70a8f03f5a5"
 )
@@ -47,22 +42,24 @@ USER_AGENT = "PhantomXLauncher/1.3.0 (hoanglonggg79/PhantomXLauncher)"
 
 
 def _cf_api_key() -> str:
-    """
-    Resolved at call time, not import time.
-
-    `.env` is loaded and `core_bridge` mirrors `_CF_API_KEY` into `CF_API_KEY`
-    while the app boots, which can happen *after* this module is imported —
-    a module-level constant would have frozen an empty string by then.
-    """
     return os.environ.get("CF_API_KEY") or os.environ.get("_CF_API_KEY", "")
 
 
 def _cf_client_token() -> str:
-    for name in ("PHANTOMX_CF_CLIENT_TOKEN", "CLIENT_SERECT_KEY", "_CLIENT_SERECT_KEY"):
+    for name in ("PHANTOMX_CF_CLIENT_TOKEN", "CLIENT_SECRET_KEY", "CLIENT_SERECT_KEY", "_CLIENT_SERECT_KEY"):
         value = (os.environ.get(name) or "").strip()
         if value:
             return value
     return CURSEFORGE_CLIENT_TOKEN
+
+
+def safe_mod_filename(file_name: Any, fallback: str) -> str:
+    if not isinstance(file_name, str):
+        return fallback
+    name = Path(file_name).name.strip()
+    if not name or name in (".", "..") or name.startswith("."):
+        return fallback
+    return name
 
 
 def cf_headers() -> Dict[str, str]:
@@ -94,13 +91,11 @@ MAX_PARALLEL_DOWNLOADS = 4
 
 
 def _sanitize_instance_name(name: str) -> str:
-    """Strip invalid characters for Windows paths and instance naming."""
     clean = re.sub(r'[\/\\:*?"<>|]', '', name).strip()
     return clean or "MyModpack"
 
 
 def detect_modpack_format(zip_path: Path) -> Literal["curseforge", "modrinth", "unknown"]:
-    """Examine archive root or immediate wrapper folder to determine modpack format."""
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             names = set(zf.namelist())
@@ -114,7 +109,6 @@ def detect_modpack_format(zip_path: Path) -> Literal["curseforge", "modrinth", "
 
 
 def _safe_extract_zip(zf: zipfile.ZipFile, dest: Path, ctx: Optional[TaskContext] = None) -> None:
-    """Extract ZIP entries safely, preventing Zip Slip directory traversal."""
     dest_root = dest.resolve()
     dest_root.mkdir(parents=True, exist_ok=True)
 
@@ -139,10 +133,6 @@ def _safe_extract_zip(zf: zipfile.ZipFile, dest: Path, ctx: Optional[TaskContext
 
 
 def inspect_modpack(zip_path: Path) -> Dict[str, Any]:
-    """
-    Read manifest metadata from modpack archive without full extraction.
-    Returns: { format, name, mc_version, loader, loader_version, mod_count }
-    """
     if not zip_path.is_file():
         raise FileNotFoundError(f"Modpack archive not found: {zip_path}")
 
@@ -233,13 +223,10 @@ def inspect_modpack(zip_path: Path) -> Dict[str, Any]:
     raise ValueError(f"Unknown format: {fmt}")
 
 
-# ── CurseForge File Resolution & Download ────────────────────────────────────
-
 
 def _resolve_and_download_cf_file(
     file_info: Dict[str, Any], mods_dir: Path, session: requests.Session
 ) -> Tuple[bool, str]:
-    """Download single CurseForge mod file using Cloudflare Worker or direct API."""
     project_id = file_info.get("projectID")
     file_id = file_info.get("fileID")
     required = file_info.get("required", True)
@@ -247,18 +234,16 @@ def _resolve_and_download_cf_file(
     file_name = f"mod_{project_id}_{file_id}.jar"
     dl_url = ""
 
-    # 1. Try resolving file info via worker proxy
     try:
         url = f"{CURSEFORGE_WORKER_URL}/v1/mods/{project_id}/files/{file_id}"
         resp = session.get(url, headers=cf_proxy_headers(), timeout=12)
         if resp.status_code == 200:
             data = resp.json().get("data", {})
-            file_name = data.get("fileName") or file_name
+            file_name = safe_mod_filename(data.get("fileName"), file_name)
             dl_url = data.get("downloadUrl") or ""
     except (requests.RequestException, ValueError) as e:
         logger.debug(f"CF proxy metadata failed for {project_id}/{file_id}: {e}")
 
-    # 1b. If dl_url missing, try worker download-url endpoint
     if not dl_url:
         try:
             url = f"{CURSEFORGE_WORKER_URL}/v1/mods/{project_id}/files/{file_id}/download-url"
@@ -268,19 +253,17 @@ def _resolve_and_download_cf_file(
         except (requests.RequestException, ValueError) as e:
             logger.debug(f"CF proxy download-url failed for {project_id}/{file_id}: {e}")
 
-    # 2. Fallback to direct CF API metadata
     if not dl_url:
         try:
             url = f"https://api.curseforge.com/v1/mods/{project_id}/files/{file_id}"
             resp = session.get(url, headers=cf_headers(), timeout=12)
             if resp.status_code == 200:
                 data = resp.json().get("data", {})
-                file_name = data.get("fileName") or file_name
+                file_name = safe_mod_filename(data.get("fileName"), file_name)
                 dl_url = data.get("downloadUrl") or ""
         except (requests.RequestException, ValueError) as e:
             logger.debug(f"Direct CF API metadata failed for {project_id}/{file_id}: {e}")
 
-    # 2b. Fallback to direct CF API download-url
     if not dl_url:
         try:
             url = f"https://api.curseforge.com/v1/mods/{project_id}/files/{file_id}/download-url"
@@ -290,7 +273,6 @@ def _resolve_and_download_cf_file(
         except (requests.RequestException, ValueError) as e:
             logger.debug(f"Direct CF API download-url failed for {project_id}/{file_id}: {e}")
 
-    # 3. Fallback to CDN standard path pattern if downloadUrl is restricted
     if not dl_url and file_id:
         file_id_str = str(file_id)
         if len(file_id_str) >= 4:
@@ -304,8 +286,10 @@ def _resolve_and_download_cf_file(
             return (False, file_name)
         raise RuntimeError(f"Could not resolve download URL for CF mod {project_id}/{file_id}")
 
-    # 4. Download file
-    dest = mods_dir / file_name
+    file_name = safe_mod_filename(file_name, f"mod_{project_id}_{file_id}.jar")
+    dest = (mods_dir / file_name).resolve()
+    if not dest.is_relative_to(mods_dir.resolve()):
+        raise ValueError(f"Unsafe CurseForge file name: {file_name!r}")
     try:
         with session.get(dl_url, headers=BINARY_DL_HEADERS, timeout=60, stream=True) as fr:
             fr.raise_for_status()
@@ -327,17 +311,13 @@ def _resolve_and_download_cf_file(
         raise
 
 
-# ── Modrinth File Download ───────────────────────────────────────────────────
-
 
 def _download_mr_file(
     file_info: Dict[str, Any], instance_dir: Path, session: requests.Session
 ) -> Tuple[bool, str]:
-    """Download single Modrinth mod file with mirror fallbacks."""
     rel_path = file_info.get("path", "")
     downloads = file_info.get("downloads", [])
 
-    # Filter out server-only mods if client is unsupported
     env = file_info.get("env", {})
     if env.get("client") == "unsupported":
         logger.info(f"Skipping server-only mod for client: {rel_path}")
@@ -379,8 +359,6 @@ def _download_mr_file(
     return (True, Path(rel_path).name)
 
 
-# ── Modpack Staging & Installation Core Worker ───────────────────────────────
-
 
 def install_modpack_task(
     ctx: TaskContext,
@@ -389,10 +367,6 @@ def install_modpack_task(
     source: str = "curseforge",
     cleanup_archive: bool = False,
 ) -> Dict[str, Any]:
-    """
-    Main background installation task for modpacks.
-    Emits progress and log frames through TaskContext/EventBus.
-    """
     clean_name = validate_name(instance_name)
     inst_root = path_resolver.get_instances_dir()
     final_dir = inst_root / clean_name
@@ -416,14 +390,12 @@ def install_modpack_task(
 
         ctx.check_cancelled()
 
-        # 1. Unpack archive into temporary folder
         ctx.log("Đang giải nén gói modpack...")
         with zipfile.ZipFile(zip_path, "r") as zf:
             _safe_extract_zip(zf, temp_pack, ctx=ctx)
 
         ctx.check_cancelled()
 
-        # Check if archive unpacked inside a single wrapper directory
         pack_root = temp_pack
         if not (pack_root / "manifest.json").exists() and not (pack_root / "modrinth.index.json").exists():
             for sub in pack_root.iterdir():
@@ -432,7 +404,6 @@ def install_modpack_task(
                         pack_root = sub
                         break
 
-        # 2. Inspect manifest
         fmt = "curseforge" if (pack_root / "manifest.json").exists() else "modrinth" if (pack_root / "modrinth.index.json").exists() else ""
         if fmt == "curseforge":
             manifest = json.loads((pack_root / "manifest.json").read_text(encoding="utf-8"))
@@ -443,7 +414,6 @@ def install_modpack_task(
 
         ctx.log(f"  Định dạng modpack: {fmt.upper()}")
 
-        # 3. Determine MC and Loader versions
         if fmt == "curseforge":
             mc_info = manifest.get("minecraft", {})
             mc_version = mc_info.get("version", "")
@@ -490,7 +460,6 @@ def install_modpack_task(
 
         ctx.log(f"Minecraft: {mc_version} | Loader: {loader} {loader_ver}")
 
-        # 4. Provision Vanilla & Loader in staging directory
         mgr = get_manager()
         core = get_core()
         settings = load_settings()
@@ -537,7 +506,6 @@ def install_modpack_task(
 
         ctx.check_cancelled()
 
-        # 5. Download Mod Files Concurrently
         total_mods = len(files)
         ctx.log(f"Đang tải {total_mods} mod(s)...")
 
@@ -593,13 +561,11 @@ def install_modpack_task(
                         f"Đang tải mod: {progress_done}/{total_mods}",
                     )
             finally:
-                # Workers must finish before closing their session and deleting staging.
                 pool.shutdown(wait=True, cancel_futures=True)
 
         ctx.log(f"Hoàn tất tải mod: {completed_mods} thành công, {failed_mods} bỏ qua/lỗi.")
         ctx.check_cancelled()
 
-        # 6. Apply Overrides
         ctx.log("Đang sao chép cấu hình ghi đè (overrides)...")
         custom_ov = manifest.get("overrides") if isinstance(manifest.get("overrides"), str) else "overrides"
         override_candidates = [custom_ov, "overrides", "client-overrides"]
@@ -621,10 +587,8 @@ def install_modpack_task(
 
         ctx.check_cancelled()
 
-        # 7. Clean temp pack folder before atomic commit
         safe_rmtree(temp_pack).unwrap()
 
-        # Verify after overrides, before publishing the staged instance.
         from sidecar.services.repair import check_files
         inst = core.Instance(
             name=clean_name, version_id=mc_version, loader=loader,
@@ -632,7 +596,6 @@ def install_modpack_task(
         )
         check_files(ctx, inst)
 
-        # 8. Atomic commit to final directory (RULE 3)
         ctx.log("Đang hoàn tất cấu hình instance...")
         inst.game_dir = str(final_dir)
         safe_write_text(staging_dir / CONFIG_NAME, json.dumps(inst.to_dict(), indent=2, ensure_ascii=False)).unwrap()
@@ -655,14 +618,16 @@ def install_modpack_task(
                 session.close()
             except OSError as exc:
                 logger.warning(f'Closing modpack download session failed: {exc}')
-        # Clean up staging dir if install didn't commit
         if not committed and staging_dir.exists():
             result = safe_rmtree(staging_dir)
             if not result.ok:
                 logger.warning(f'Cannot clean staging directory: {result.error}')
-        # Clean up temporary upload zip if requested
         if cleanup_archive and zip_path.exists():
-            result = safe_delete(zip_path)
-            if not result.ok:
-                logger.warning(f'Cannot clean uploaded archive: {result.error}')
+            upload_dir = (path_resolver.get_cache_dir() / "modpack_uploads").resolve()
+            if zip_path.resolve().is_relative_to(upload_dir):
+                result = safe_delete(zip_path)
+                if not result.ok:
+                    logger.warning(f'Cannot clean uploaded archive: {result.error}')
+            else:
+                logger.warning(f'Skipping cleanup of archive outside upload dir: {zip_path}')
 

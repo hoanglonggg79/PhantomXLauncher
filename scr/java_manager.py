@@ -97,7 +97,6 @@ class JavaManagerMixin:
         return list(dict.fromkeys(candidates))
 
     def java_version(self, java_path: str) -> Optional[int]:
-        """Report only the requested runtime, never a different Java on PATH."""
         import re
 
         if not java_path or not Path(java_path).is_file():

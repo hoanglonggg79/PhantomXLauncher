@@ -34,10 +34,6 @@ ALLOWED_ORIGINS = [
 
 
 def extract_token(request: Request) -> str:
-    """
-    Pull the session token from the header, a Bearer header, or the query string.
-    The query string exists because EventSource cannot send custom headers.
-    """
     token = request.headers.get(TOKEN_HEADER)
     if token:
         return token
@@ -50,17 +46,6 @@ def extract_token(request: Request) -> str:
 
 
 def _silence_windows_transport_noise(loop: asyncio.AbstractEventLoop) -> None:
-    """
-    Downgrade the spurious `ConnectionResetError` that Windows' ProactorEventLoop
-    logs from `_ProactorBasePipeTransport._call_connection_lost`.
-
-    uvicorn runs on the Proactor loop here. Whenever a client drops a socket
-    mid-flight — an EventSource tearing down after `complete`, an aborted fetch,
-    or the window closing — the transport's cleanup calls `_call_connection_lost`
-    on a socket that is already reset, and asyncio's default handler prints a
-    full ERROR traceback. The connection is gone either way, so this is pure log
-    noise, not a failure. Keep a real handler for everything else.
-    """
     previous = loop.get_exception_handler()
 
     def handler(active_loop: asyncio.AbstractEventLoop, context: dict) -> None:
@@ -81,8 +66,6 @@ def _silence_windows_transport_noise(loop: asyncio.AbstractEventLoop) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Bind the EventBus to this loop so worker threads can emit before any
-    # SSE client has subscribed.
     loop = asyncio.get_running_loop()
     get_event_bus().bind_loop(loop)
     _silence_windows_transport_noise(loop)
@@ -92,9 +75,6 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    """
-    FastAPI factory called by Uvicorn.
-    """
     from sidecar.services.core_service import ConfigError
 
     app = FastAPI(
@@ -110,15 +90,11 @@ def create_app() -> FastAPI:
         logger.error(f'{request.url.path}: {exc}')
         return JSONResponse(status_code=500, content={'detail': str(exc)})
 
-    # Registered FIRST so it ends up INSIDE CORSMiddleware: Starlette treats the
-    # most recently added middleware as the outermost one. CORS must own the
-    # preflight, otherwise OPTIONS (which carries no token) is rejected.
     @app.middleware("http")
     async def verify_token(request: Request, call_next):
         if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS:
             return await call_next(request)
 
-        # Never log Ely.by login payloads (password / 2FA).
         if request.url.path == "/api/auth/elyby/login":
             logger.debug(f"Ely.by login attempt from {request.client.host if request.client else 'unknown'}")
 
@@ -128,8 +104,6 @@ def create_app() -> FastAPI:
         if not expected or not secrets.compare_digest(provided, expected):
             client = request.client.host if request.client else "unknown"
             logger.warning(f"Unauthorized {request.method} {request.url.path} from {client}")
-            # Returned, never raised: an HTTPException raised here would bypass
-            # Starlette's ExceptionMiddleware and surface as a 500.
             return JSONResponse(
                 status_code=403,
                 content={"detail": f"Invalid or missing {TOKEN_HEADER}"},
@@ -137,7 +111,6 @@ def create_app() -> FastAPI:
 
         return await call_next(request)
 
-    # Registered LAST so it is the outermost middleware.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_ORIGINS,

@@ -3,12 +3,22 @@ import type { SidecarInfo } from './types'
 
 export type { SidecarInfo }
 
-export async function getSidecarInfo(): Promise<SidecarInfo> {
-  try {
-    return await invoke<SidecarInfo>('get_sidecar_info')
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
-    throw new Error(`Failed to connect to sidecar: ${detail}`)
+const STARTUP_POLL_MS = 500
+const STARTUP_TIMEOUT_MS = 20_000
+
+export async function getSidecarInfo(retry = false): Promise<SidecarInfo> {
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS
+  for (;;) {
+    try {
+      return await invoke<SidecarInfo>(retry ? 'retry_sidecar_start' : 'get_sidecar_info')
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      const pending = detail.includes('Sidecar not initialized') && !retry
+      if (!pending || Date.now() >= deadline) {
+        throw new Error(`Failed to connect to sidecar: ${detail.replace(/^STARTUP_FAILED:\s*/, '')}`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, STARTUP_POLL_MS))
+    }
   }
 }
 

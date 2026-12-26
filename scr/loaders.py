@@ -19,7 +19,6 @@ class LoaderMixin:
 
     @property
     def last_fabric_loader_version(self) -> str:
-        # The sidecar shares one manager between concurrent install tasks.
         return getattr(self._install_state, "fabric_version", "")
 
     def is_loader_installed(self, instance: "Instance") -> bool:
@@ -36,9 +35,6 @@ class LoaderMixin:
         cb_log=None,
     ) -> bool:
         try:
-            # Resolve the loader version BEFORE installing, never hand mcll a bare
-            # `None`: that made the log line read "loader=None" and left nothing
-            # behind to persist or validate against.
             lv = (loader_version or "").strip() or self.resolve_fabric_loader(mc_version)
             if not lv:
                 logger.warning(
@@ -53,16 +49,11 @@ class LoaderMixin:
             mcll.fabric.install_fabric(mc_version, game_dir, loader_version=lv or None, java=jp)
             logger.info(f"Fabric installed: mc={mc_version} loader={lv or '(mcll latest)'}")
 
-            # Validate: the profile folder mcll writes is
-            # versions/fabric-loader-<loader>-<mc>. If nothing like it exists the
-            # install did not really land, so report failure instead of success.
             if lv and not self.fabric_profile_installed(mc_version, lv, game_dir):
                 logger.error(
                     f"install_fabric: profile fabric-loader-{lv}-{mc_version} missing after install"
                 )
                 if cb_log:
-                    # Single argument on purpose: the legacy PyQt path passes
-                    # `signal.emit`, which takes exactly one str.
                     cb_log(f"Không thấy profile fabric-loader-{lv}-{mc_version} sau khi cài.")
                 return False
             self._install_state.fabric_version = lv
@@ -74,12 +65,6 @@ class LoaderMixin:
             return False
 
     def resolve_fabric_loader(self, mc_version: str) -> str:
-        """
-        Concrete Fabric loader build for an MC version (newest first).
-
-        Falls back to the global latest loader when Fabric's meta has no entry for
-        this version, and to "" when the network is unreachable.
-        """
         versions = self.get_fabric_loaders(mc_version)
         if versions:
             return versions[0]

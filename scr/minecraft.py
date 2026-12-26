@@ -29,9 +29,6 @@ class MinecraftMixin:
         except (OSError, ValueError, KeyError) as e:
             logger.warning(f"mcll.utils.get_version_list failed: {e}. Attempting direct Mojang manifest fallback.")
 
-        # Fallback used to re-request the *same* legacy `launchermeta` host that
-        # mcll just failed on, so it could never help. Go through the source
-        # chain instead (piston-meta first, then mirrors).
         data = _fetch_manifest()
         if data:
             fallback_versions = [
@@ -62,24 +59,11 @@ class MinecraftMixin:
     def install_vanilla(
         self, version_id: str, game_dir: str, cb_progress=None, cb_log=None
     ) -> bool:
-        """
-        Install (or repair) a vanilla version.
-
-        mcll is idempotent — it skips every file whose SHA-1 already matches — so
-        a transient network failure can simply be retried, and the retry resumes
-        instead of starting over. Each attempt also benefits from the bounded
-        concurrency and per-file retry installed by `_apply_mcll_resilience()`.
-        """
         _apply_mcll_resilience()
 
         if cb_log:
             cb_log(f"Đang cài đặt Minecraft {version_id}…")
 
-        # Seed the version JSON ourselves. mcll only fetches the manifest when
-        # this file is missing, and its fetch is a bare requests.get() with no
-        # timeout against a single (often blocked) legacy host — which is what
-        # made installs hang ~21s per attempt and then fail. Failing fast here
-        # also avoids three pointless retries of a request we know cannot work.
         if ensure_version_json(version_id, game_dir) is None:
             logger.error(f"install_vanilla: cannot obtain version JSON for {version_id}")
             if cb_log:
@@ -111,7 +95,6 @@ class MinecraftMixin:
             )
 
             if attempt < INSTALL_ATTEMPTS:
-                # 1s/2s was far too short to outlive any real network hiccup.
                 delay = min(3 * attempt, 15)
                 if cb_log:
                     cb_log(f"Lỗi khi tải (lần {attempt}/{INSTALL_ATTEMPTS}): {last_error}")

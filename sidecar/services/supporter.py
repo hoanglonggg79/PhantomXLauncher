@@ -1,20 +1,3 @@
-"""
-PhantomX Sidecar — Supporter state (offline-first).
-
-This module is the *service layer* twin of `sidecar/api/supporter.py`: it owns
-everything that can be answered from local state alone (config.json + HWID +
-RSA signature), with **no network calls**.
-
-Keeping it here matters because the launch path needs the supporter flag to
-build the Discord "in_game" presence. `instances._launch()` must not block on a
-Cloudflare round-trip — and before this module existed it imported
-`sidecar.services.supporter`, which did not exist, so the RPC update silently
-failed with "cannot import name 'supporter'".
-
-The online re-validation (revoke check against the Worker) stays in the API
-layer, which is allowed to be slow.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -45,17 +28,14 @@ try:
         SUPPORTER_PUBLIC_KEY_PEM.encode("utf-8")
     )
     logger.debug("Supporter public key loaded successfully")
-except (ImportError, ValueError) as e:  # pragma: no cover - cryptography is a hard dependency
+except (ImportError, ValueError) as e:  # pragma: no cover
     _public_key = None
     _crypto_error = str(e)
     logger.error(f"Failed to load supporter public key: {e}")
 
 
-# ── Local read ────────────────────────────────────────────────────────────────
-
 
 def get_supporter_config() -> Dict[str, Any]:
-    """Raw `supporter` block from config.json ({} when absent/invalid)."""
     try:
         cfg = load_config_raw()
     except ConfigError as e:
@@ -67,11 +47,6 @@ def get_supporter_config() -> Dict[str, Any]:
 
 
 def verify_token(token: str) -> Dict[str, Any]:
-    """
-    Legacy RSA-2048 offline token decode + signature verify.
-
-    Returns `{ valid: bool, badge?, discord_id?, issued_at?, error? }`.
-    """
     if _public_key is None:
         return {
             "valid": False,
@@ -120,7 +95,6 @@ def verify_token(token: str) -> Dict[str, Any]:
 
 
 def _hwid_matches(data: Dict[str, Any]) -> bool:
-    """A bound badge requires a successful device check."""
     saved_hwid = data.get("hwid")
     if not saved_hwid:
         return True
@@ -134,13 +108,6 @@ def _hwid_matches(data: Dict[str, Any]) -> bool:
 
 
 def get_supporter_status() -> Dict[str, Any]:
-    """
-    Offline supporter status, safe to call from the launch path.
-
-    Always returns both `active` and `valid` keys:
-      * `active` — what the API layer / UI uses;
-      * `valid`  — alias kept for `instances._launch()` and the Discord RPC.
-    """
     try:
         data = get_supporter_config()
         if not data or not data.get("active"):
@@ -166,7 +133,6 @@ def get_supporter_status() -> Dict[str, Any]:
                 "type": "cloud",
             }
 
-        # Legacy RSA token
         token = data.get("token")
         if not token or not isinstance(token, str):
             return {"active": False, "valid": False}
@@ -191,7 +157,6 @@ def get_supporter_status() -> Dict[str, Any]:
 
 
 def is_supporter() -> bool:
-    """Fast boolean used by the Discord RPC presence update."""
     return bool(get_supporter_status().get("valid", False))
 
 

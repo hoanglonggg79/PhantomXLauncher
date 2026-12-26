@@ -164,7 +164,6 @@ ${analysis.full_log || analysis.raw_snippet}
           </div>
 
           <div className="p-6">
-            {/* ── TAB 1: SHA-1 VERIFICATION ────────────────────────── */}
             <TabsContent value="verify" className="mt-0 space-y-4">
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-xs space-y-3">
                 <div className="flex items-start gap-3">
@@ -200,7 +199,6 @@ ${analysis.full_log || analysis.raw_snippet}
               </div>
             </TabsContent>
 
-            {/* ── TAB 2: CRASH LOG ANALYZER ────────────────────────── */}
             <TabsContent value="crash" className="mt-0 space-y-4">
               {!analysis && !analyzing && (
                 <div className="rounded-xl border border-white/10 bg-white/[0.03] p-6 text-center space-y-3">
@@ -236,7 +234,6 @@ ${analysis.full_log || analysis.raw_snippet}
 
               {analysis && !analyzing && (
                 <div className="space-y-3.5">
-                  {/* Result Header Card */}
                   <div
                     className={cn(
                       'rounded-xl border p-4 text-xs space-y-2.5',
@@ -270,7 +267,6 @@ ${analysis.full_log || analysis.raw_snippet}
                     )}
                   </div>
 
-                  {/* Quick Action suggestions */}
                   <div className="flex flex-wrap items-center gap-2">
                     {analysis.category === 'oom' && (
                       <Button
@@ -317,7 +313,6 @@ ${analysis.full_log || analysis.raw_snippet}
                       </Button>
                     )}
 
-                    {/* Cute Copy Log Button */}
                     <Button
                       variant="outline"
                       size="sm"
@@ -362,7 +357,6 @@ ${analysis.full_log || analysis.raw_snippet}
                     </Button>
                   </div>
 
-                  {/* Raw Log Preview */}
                   {analysis.raw_snippet && (
                     <div>
                       <div className="mb-1 flex items-center justify-between text-[11px] font-mono text-muted">
@@ -381,10 +375,8 @@ ${analysis.full_log || analysis.raw_snippet}
               )}
             </TabsContent>
 
-            {/* ── TAB 3: RESET OPTIONS & CLEAN CACHE ───────────────── */}
             <TabsContent value="reset" className="mt-0 space-y-4">
               <div className="grid gap-3">
-                {/* Reset options.txt */}
                 <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] p-4">
                   <div className="space-y-0.5 max-w-sm">
                     <h4 className="text-xs font-semibold text-white">Đặt lại options.txt về mặc định</h4>
@@ -404,7 +396,6 @@ ${analysis.full_log || analysis.raw_snippet}
                   </Button>
                 </div>
 
-                {/* Clean Cache */}
                 <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] p-4">
                   <div className="space-y-0.5 max-w-sm">
                     <h4 className="text-xs font-semibold text-white">Dọn dẹp bộ nhớ đệm (Cache)</h4>

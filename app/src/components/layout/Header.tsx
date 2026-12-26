@@ -51,10 +51,8 @@ export function Header({ actions }: { actions?: ReactNode }) {
           </Tooltip>
         )}
 
-        {/* Background Music Player */}
         <BackgroundMusicPlayer />
 
-        {/* Account Pill — always visible */}
         <AccountPill />
 
         <Button

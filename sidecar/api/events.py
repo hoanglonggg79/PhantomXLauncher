@@ -19,17 +19,10 @@ from sidecar.services.bus import (
 
 router = APIRouter(tags=["events"])
 
-# Emitted when the queue stays quiet, so the client's watchdog can tell "task is
-# slow" from "connection is dead". Must be a real data frame: EventSource never
-# fires onmessage for SSE comments, which is all sse-starlette's own ping sends.
 HEARTBEAT_SECONDS = 5.0
 
 
 def _sse(payload: dict) -> dict:
-    """
-    Wrap a payload as an SSE frame. sse-starlette expands a yielded dict as
-    ServerSentEvent(**dict), so the JSON has to live in the "data" field.
-    """
     return {"data": json.dumps(payload, ensure_ascii=False)}
 
 

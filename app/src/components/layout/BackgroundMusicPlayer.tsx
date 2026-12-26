@@ -19,14 +19,12 @@ export function BackgroundMusicPlayer() {
 
   const audioUrl = sidecar ? getThemeAudioUrl() : ''
 
-  // Sync volume & mute state with HTML5 audio element
   useEffect(() => {
     if (!audioRef.current) return
     audioRef.current.volume = Math.max(0, Math.min(1, bgMusicVolume))
     audioRef.current.muted = bgMusicMuted
   }, [bgMusicVolume, bgMusicMuted])
 
-  // Handle playback & autoplay policies
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || !audioUrl) return
@@ -45,7 +43,6 @@ export function BackgroundMusicPlayer() {
           setBlocked(false)
         })
         .catch(() => {
-          // Autoplay policy prevented playback until user interaction
           setBlocked(true)
           setIsPlaying(false)
         })
@@ -53,7 +50,6 @@ export function BackgroundMusicPlayer() {
 
     tryPlay()
 
-    // Unlock autoplay on first user interaction if blocked
     const handleFirstInteraction = () => {
       if (audio.paused && !useAppStore.getState().bgMusicMuted) {
         audio
@@ -126,7 +122,6 @@ export function BackgroundMusicPlayer() {
               <Volume2 className={cn('size-3.5', isPlaying ? 'text-accent' : 'text-muted')} />
             )}
 
-            {/* Sound Wave indicator */}
             {!bgMusicMuted && isPlaying ? (
               <div className="flex h-3 items-end gap-0.5" aria-hidden="true">
                 <span className="w-0.5 animate-[pulse_0.8s_ease-in-out_infinite] rounded-full bg-accent h-2" />

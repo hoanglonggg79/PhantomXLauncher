@@ -58,7 +58,6 @@ export function InstanceGrid() {
           </div>
         </div>
       </div>
-      {/* Single global Mod Manager dialog, driven by the Zustand store */}
       <ModManagerDialog />
     </>
   )

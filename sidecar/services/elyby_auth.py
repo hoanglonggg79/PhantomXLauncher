@@ -35,7 +35,6 @@ class ElybyAuthError(Exception):
 
 
 def _normalize_uuid(raw: str) -> str:
-    """Ely.by returns UUID without dashes; keep it dash-free for the game session."""
     return (raw or "").replace("-", "").lower()
 
 

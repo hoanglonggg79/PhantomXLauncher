@@ -57,7 +57,6 @@ export function CreateInstanceDialog() {
   const [loaderBusy, setLoaderBusy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  // Sync snapshot toggle when dialog opens or settings change
   useEffect(() => {
     if (open) {
       setSnapshots(Boolean(settings?.snapshots))

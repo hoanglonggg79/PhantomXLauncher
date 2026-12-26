@@ -30,10 +30,6 @@ def is_theme_downloaded() -> bool:
 
 
 def ensure_theme_audio(force: bool = False) -> Dict[str, Any]:
-    """
-    Downloads theme.mp3 if not already present.
-    Thread-safe and non-blocking when called from background threads.
-    """
     target = get_theme_file_path()
     if not force and is_theme_downloaded():
         return {

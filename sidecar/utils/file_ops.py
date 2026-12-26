@@ -19,21 +19,20 @@ PathLike = Union[str, Path]
 
 
 class FileOpError(OSError):
-    """Raised by FileOpResult.unwrap() when the caller wants a hard failure."""
+    pass
 
 
 @dataclass
 class FileOpResult:
-    """Outcome of one guarded file operation."""
 
     ok: bool
     path: str
     label: str = ""
     error: Optional[str] = None
     attempts: int = 1
-    skipped: bool = False  # target was already gone and missing_ok was set
-    locked: bool = False  # failed specifically because of PermissionError
-    value: Any = None  # return value of the wrapped callable
+    skipped: bool = False
+    locked: bool = False
+    value: Any = None
 
     def unwrap(self) -> "FileOpResult":
         if not self.ok:
@@ -61,16 +60,6 @@ def safe_file_operation(
     path: Optional[PathLike] = None,
     **kwargs: Any,
 ) -> FileOpResult:
-    """
-    Run `op(*args, **kwargs)` with PermissionError retries.
-
-    PermissionError    -> log a warning, sleep(delay), retry up to `retries` times.
-    FileNotFoundError  -> success with skipped=True when missing_ok, else failure.
-    Other OSError      -> immediate failure, no retry (retrying won't help).
-
-    Never raises: inspect the returned FileOpResult, or call .unwrap() to turn a
-    failure into FileOpError.
-    """
     target = str(path if path is not None else (args[0] if args else ""))
     name = label or getattr(op, "__name__", "file operation")
     attempts = max(1, retries + 1)
@@ -112,12 +101,10 @@ def safe_file_operation(
             logger.error(f"{name} failed: {target} — {e}")
             return FileOpResult(False, target, name, error=f"{type(e).__name__}: {e}", attempts=attempt)
 
-    # Unreachable: the loop either returns or continues.
     return FileOpResult(False, target, name, error="Unknown failure", attempts=attempts)
 
 
 def _clear_readonly(path: PathLike) -> None:
-    """Windows marks some game/launcher files read-only; rmtree trips over them."""
     try:
         os.chmod(path, stat.S_IWRITE)
     except OSError:
@@ -125,13 +112,11 @@ def _clear_readonly(path: PathLike) -> None:
 
 
 def _rmtree_error_handler(func, path, exc_info) -> None:
-    """Clear the read-only bit and retry once; re-raise so the wrapper can retry."""
     _clear_readonly(path)
     func(path)
 
 
 def safe_delete(path: PathLike, *, missing_ok: bool = True, label: str = "delete", **kw: Any) -> FileOpResult:
-    """Delete a single file."""
     target = Path(path)
 
     def _delete(*_args: Any, **_kwargs: Any) -> None:
@@ -147,23 +132,18 @@ def safe_delete(path: PathLike, *, missing_ok: bool = True, label: str = "delete
 def safe_rename(
     src: PathLike, dst: PathLike, *, overwrite: bool = False, label: str = "rename", **kw: Any
 ) -> FileOpResult:
-    """
-    Rename/move a file or directory. Used for the mod enable/disable toggle
-    (`mod.jar` <-> `mod.jar.disabled`) and for renaming an instance folder.
-    """
     source, dest = Path(src), Path(dst)
 
     def _rename(*_args: Any, **_kwargs: Any) -> None:
         if dest.exists() and not overwrite:
             raise FileExistsError(f"Target already exists: {dest}")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(source, dest)  # atomic on the same volume
+        os.replace(source, dest)
 
     return safe_file_operation(_rename, label=label, path=source, missing_ok=False, **kw)
 
 
 def safe_copy(src: PathLike, dst: PathLike, *, label: str = "copy", **kw: Any) -> FileOpResult:
-    """Copy one file, metadata included, creating parent directories."""
     source, dest = Path(src), Path(dst)
 
     def _copy(*_args: Any, **_kwargs: Any) -> str:
@@ -183,10 +163,6 @@ def safe_copytree(
     label: str = "copytree",
     **kw: Any,
 ) -> FileOpResult:
-    """
-    Physically copy a directory tree — never symlinks or hardlinks (a cloned
-    instance must be independent of its source).
-    """
     source, dest = Path(src), Path(dst)
 
     def _copytree(*_args: Any, **copy_kw: Any) -> str:
@@ -207,13 +183,12 @@ def safe_copytree(
 
 
 def safe_rmtree(path: PathLike, *, missing_ok: bool = True, label: str = "rmtree", **kw: Any) -> FileOpResult:
-    """Delete a directory tree, clearing read-only flags as it goes."""
     target = Path(path)
 
     def _rmtree(*_args: Any, **_kwargs: Any) -> None:
         if sys.version_info >= (3, 12):
             shutil.rmtree(target, onexc=lambda f, p, e: _rmtree_error_handler(f, p, e))
-        else:  # pragma: no cover - kept for older interpreters
+        else:  # pragma: no cover
             shutil.rmtree(target, onerror=_rmtree_error_handler)
 
     return safe_file_operation(_rmtree, label=label, path=target, missing_ok=missing_ok, **kw)
@@ -222,7 +197,6 @@ def safe_rmtree(path: PathLike, *, missing_ok: bool = True, label: str = "rmtree
 def safe_write_text(
     path: PathLike, content: str, *, encoding: str = "utf-8", label: str = "write", **kw: Any
 ) -> FileOpResult:
-    """Write text atomically: temp file in the same directory, then os.replace."""
     target = Path(path)
 
     def _write(*_args: Any, **_kwargs: Any) -> None:

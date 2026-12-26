@@ -74,7 +74,6 @@ export function SettingsPanel() {
   const submit = async () => {
     setSaving(true)
     await saveSettings(draft)
-    // Sync audio player state live so it reflects immediately without reload
     setBgMusicMuted(!draft.bg_music_enabled)
     setBgMusicVolume(draft.bg_music_volume)
     setSaving(false)
@@ -181,7 +180,6 @@ export function SettingsPanel() {
           </CardContent>
         </Card>
 
-        {/* ── Audio & Discord Card ─────────────────────────────────────── */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

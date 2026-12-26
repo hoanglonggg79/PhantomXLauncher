@@ -35,8 +35,8 @@ export function ReportBugDialog() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [steps, setSteps] = useState('')
-  const [includeLogs, setIncludeLogs] = useState(true) // Default checked
-  const [includeSpecs, setIncludeSpecs] = useState(false) // Default unchecked
+  const [includeLogs, setIncludeLogs] = useState(true)
+  const [includeSpecs, setIncludeSpecs] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
   const [diagnostics, setDiagnostics] = useState<DiagnosticsContext | null>(null)
@@ -123,7 +123,6 @@ export function ReportBugDialog() {
         <form onSubmit={handleSubmit} className="flex max-h-[calc(90vh-140px)] min-w-0 flex-col overflow-hidden">
           <ScrollArea className="flex-1 min-w-0 p-6">
             <div className="space-y-4 min-w-0">
-              {/* Error Summary */}
               <div>
                 <Label htmlFor="bug-title" className="text-xs font-semibold text-ink">
                   Bạn gặp lỗi gì?
@@ -137,7 +136,6 @@ export function ReportBugDialog() {
                 />
               </div>
 
-              {/* Detailed Description */}
               <div>
                 <Label htmlFor="bug-desc" className="text-xs font-semibold text-ink">
                   Mô tả chi tiết <span className="text-rose-400">*</span>
@@ -158,7 +156,6 @@ export function ReportBugDialog() {
                 )}
               </div>
 
-              {/* Steps to reproduce */}
               <div>
                 <Label htmlFor="bug-steps" className="text-xs font-semibold text-ink">
                   Làm sao để gặp lỗi? (Các bước tái hiện sự cố)
@@ -173,14 +170,12 @@ export function ReportBugDialog() {
                 />
               </div>
 
-              {/* GDPR Privacy Opt-in Checkboxes */}
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                   <ShieldCheck className="size-4 text-accent" />
                   <span>Quyền riêng tư & Dữ liệu gửi đi (GDPR Opt-in)</span>
                 </div>
 
-                {/* Checkbox 1: Logs */}
                 <div className="flex items-start gap-3">
                   <Checkbox
                     id="include-logs"
@@ -204,7 +199,6 @@ export function ReportBugDialog() {
                   </div>
                 </div>
 
-                {/* Checkbox 2: Specs */}
                 <div className="flex items-start gap-3">
                   <Checkbox
                     id="include-specs"
@@ -229,7 +223,6 @@ export function ReportBugDialog() {
                 </div>
               </div>
 
-              {/* Collapsible Transparency Preview */}
               <div className="min-w-0 rounded-xl border border-white/5 bg-slate-900/40 p-3">
                 <button
                   type="button"
@@ -284,7 +277,6 @@ export function ReportBugDialog() {
                 )}
               </div>
 
-              {/* Honeypot hidden field for bot trap */}
               <input
                 type="text"
                 name="website"
@@ -298,7 +290,6 @@ export function ReportBugDialog() {
             </div>
           </ScrollArea>
 
-          {/* Footer Actions */}
           <div className="flex items-center justify-between border-t border-white/10 bg-slate-950 p-4 px-6">
             <div className="flex items-center gap-1 text-[11px] text-muted">
               <Lock className="size-3 text-accent" />

@@ -1,28 +1,38 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Screen } from './app-store'
+import { api } from '@/lib/api'
 import valley from '@/assets/valley.svg'
 
-// Vite generates the catalog at build time. Importing URLs does not decode the images.
-const files = import.meta.glob<string>('/src/assets/backgrounds/*/*.{[wW][eE][bB][pP],[jJ][pP][gG],[jJ][pP][eE][gG],[pP][nN][gG]}', {
-  eager: true, query: '?url', import: 'default',
-})
-export const wallpapers = Object.entries(files).map(([path, url]) => ({
-  id: path.split('/').slice(-2).join('/'), url,
-}))
-
-function shuffle<T>(items: T[]) {
-  const result = [...items]
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[result[i], result[j]] = [result[j], result[i]]
-  }
-  return result
+export interface Wallpaper {
+  id: string
+  url: string
 }
 
-// Choose once per session, including when React remounts a screen.
-const pool = shuffle(wallpapers)
-const home = pool.filter(item => item.id.startsWith('home/'))
+interface BackgroundPoolState {
+  items: Wallpaper[]
+  loaded: boolean
+  load: () => Promise<void>
+}
+
+let loadPromise: Promise<void> | null = null
+
+export const useBackgroundPool = create<BackgroundPoolState>()((set, get) => ({
+  items: [],
+  loaded: false,
+  load: async () => {
+    if (get().loaded) return
+    loadPromise ??= (async () => {
+      try {
+        const items = await api.listBackgrounds()
+        set({ items, loaded: true })
+      } catch {
+        loadPromise = null
+      }
+    })()
+    await loadPromise
+  },
+}))
+
 const customKey = 'phantomx-wallpaper'
 export function saveCustomImage(url: string) {
   localStorage.setItem(customKey, url)
@@ -32,17 +42,39 @@ export function hasCustomImage() {
   return Object.keys(localStorage).includes(customKey)
 }
 
-export function candidates(screen: Screen, mode: Mode, fixed: string) {
-  if (mode === 'off') return []
-  const area = screen === 'instances' ? 'home' : screen
-  const preferred = mode === 'custom' ? localStorage.getItem(customKey)
-    : mode === 'fixed' ? pool.find(item => item.id === fixed)?.url : undefined
-  const local = mode === 'area' ? pool.filter(item => item.id.startsWith(`${area}/`)) : []
-  const ordered = mode === 'random' ? pool : [...local, ...home, ...pool]
-  return [...new Set([...(preferred ? [preferred] : []), ...ordered.map(item => item.url), valley])]
+export function customImageUrl(): string | null {
+  return localStorage.getItem(customKey)
 }
 
-export type Mode = 'area' | 'random' | 'fixed' | 'custom' | 'off'
+function shuffled<T>(items: T[]): T[] {
+  const result = [...items]
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
+}
+
+let rotationPool: Wallpaper[] = []
+let rotationKey = ''
+
+export function rotationItems(items: Wallpaper[]): Wallpaper[] {
+  const key = items.map((item) => item.id).join('|')
+  if (key !== rotationKey) {
+    rotationKey = key
+    rotationPool = shuffled(items)
+  }
+  return rotationPool
+}
+
+export const FALLBACK_URL = valley
+
+export function normalizeMode(mode: string): Mode {
+  return mode === 'fixed' || mode === 'custom' || mode === 'off' ? mode : 'rotate'
+}
+
+export type Mode = 'rotate' | 'fixed' | 'custom' | 'off'
+
 interface Preferences {
   mode: Mode
   fixed: string
@@ -53,12 +85,20 @@ interface Preferences {
   fade: boolean
   economy: boolean
   reduceInGame: boolean
+  rotateIntervalSec: number
 }
+
 export const defaults: Preferences = {
-  mode: 'area', fixed: '', customVersion: 0, brightness: 84, opacity: 68, blur: 14,
-  fade: true, economy: false, reduceInGame: true,
+  mode: 'rotate', fixed: '', customVersion: 0, brightness: 84, opacity: 68, blur: 14,
+  fade: true, economy: false, reduceInGame: true, rotateIntervalSec: 30,
 }
 
 export const useAppearance = create<Preferences & { update: (values: Partial<Preferences>) => void }>()(
-  persist(set => ({ ...defaults, update: values => set(values) }), { name: 'phantomx-appearance' })
+  persist(set => ({ ...defaults, update: values => set(values) }), {
+    name: 'phantomx-appearance',
+    merge: (persisted, current) => {
+      const saved = (persisted ?? {}) as Partial<Preferences>
+      return { ...current, ...saved, mode: normalizeMode(saved.mode ?? current.mode) }
+    },
+  })
 )

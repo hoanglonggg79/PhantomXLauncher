@@ -5,7 +5,7 @@ from typing import Dict
 from .cache import clear_project_cache
 from .client import USER_AGENT, _SESSION
 from .compatibility import validate_mod_compat
-from .installer import install_mod_task
+from .installer import install_mod_task, validate_download_url, validate_mod_filename
 from .providers import get_provider
 from .providers.curseforge import (
     curseforge_client_token,

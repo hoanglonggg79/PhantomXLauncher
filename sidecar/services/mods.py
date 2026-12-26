@@ -14,17 +14,12 @@ import os
 import platform
 import subprocess
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
 
 MOD_EXT = ".jar"
 DISABLED_EXT = ".jar.disabled"
 
-# Whitelist: only names that end with these suffixes are treated as mods.
 VALID_SUFFIXES = (MOD_EXT, DISABLED_EXT)
 
-# Reject path traversal and Windows-reserved names in mod filenames.
 _UNSAFE_RE = re.compile(r'[\\/:<>"|?*\x00-\x1f]')
 _RESERVED_RE = re.compile(
     r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)", re.IGNORECASE
@@ -33,16 +28,12 @@ _MAX_FILENAME_LEN = 200
 
 
 class ModError(Exception):
-    """Business-logic error from mod operations (maps to HTTP 4xx)."""
 
     def __init__(self, message: str, *, status: Optional[int] = None) -> None:
         super().__init__(message)
         self.status = status
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _mods_dir(instance_path: Path, create: bool = False) -> Path:
@@ -53,11 +44,6 @@ def _mods_dir(instance_path: Path, create: bool = False) -> Path:
 
 
 def _validate_filename(filename: str) -> str:
-    """
-    Ensure a client-supplied mod filename is safe before touching the filesystem.
-    Must end with .jar or .jar.disabled and contain no path separators or
-    reserved characters.
-    """
     name = (filename or "").strip()
     if not name:
         raise ModError("filename must not be empty", status=400)
@@ -74,14 +60,12 @@ def _validate_filename(filename: str) -> str:
         raise ModError(
             "Only .jar or .jar.disabled files are accepted", status=400
         )
-    # Reject any attempt to escape the mods directory
     if name.startswith((".", "/", "\\")):
         raise ModError("filename must not start with a dot or separator", status=400)
     return name
 
 
 def _serialize_mod(mod_path: Path) -> Dict[str, Any]:
-    """Turn a Path inside mods/ into the wire format the frontend expects."""
     filename = mod_path.name
     enabled = filename.lower().endswith(MOD_EXT) and not filename.lower().endswith(
         DISABLED_EXT
@@ -115,16 +99,9 @@ def _open_in_file_manager(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
 
 
 def list_mods(name: str) -> List[Dict[str, Any]]:
-    """
-    Scan <instance>/mods/ and return every .jar / .jar.disabled file.
-    Returns an empty list if the mods folder doesn't exist yet.
-    """
     clean, instance_path = require_instance_dir(name)
     mods_path = _mods_dir(instance_path)
 
@@ -145,10 +122,6 @@ def list_mods(name: str) -> List[Dict[str, Any]]:
 
 
 def toggle_mod(name: str, filename: str, enabled: bool) -> Dict[str, Any]:
-    """
-    Enable (rename to .jar) or disable (rename to .jar.disabled) a mod.
-    Uses safe_rename from file_ops so Windows file-locking is handled properly.
-    """
     clean, instance_path = require_instance_dir(name)
     safe_fn = _validate_filename(filename)
     mods_path = _mods_dir(instance_path)
@@ -159,15 +132,11 @@ def toggle_mod(name: str, filename: str, enabled: bool) -> Dict[str, Any]:
 
     lo = safe_fn.lower()
     if enabled:
-        # .jar.disabled → .jar
         if not lo.endswith(DISABLED_EXT):
-            # Already enabled — idempotent
             return {"mod": _serialize_mod(src), "changed": False}
         dest_name = safe_fn[: -len(DISABLED_EXT)] + MOD_EXT
     else:
-        # .jar → .jar.disabled
         if lo.endswith(DISABLED_EXT):
-            # Already disabled — idempotent
             return {"mod": _serialize_mod(src), "changed": False}
         dest_name = safe_fn + ".disabled"
 
@@ -187,10 +156,6 @@ def toggle_mod(name: str, filename: str, enabled: bool) -> Dict[str, Any]:
 
 
 def delete_mod(name: str, filename: str) -> Dict[str, Any]:
-    """
-    Permanently remove a mod file from disk.
-    Raises ModError(409) if the file is locked by another process.
-    """
     clean, instance_path = require_instance_dir(name)
     safe_fn = _validate_filename(filename)
     mods_path = _mods_dir(instance_path)
@@ -212,7 +177,6 @@ def delete_mod(name: str, filename: str) -> Dict[str, Any]:
 
 
 def open_mods_folder(name: str) -> Dict[str, Any]:
-    """Reveal the instance's mods/ directory in the OS file manager."""
     clean, instance_path = require_instance_dir(name)
     mods_path = _mods_dir(instance_path, create=True)
 
@@ -226,10 +190,6 @@ def open_mods_folder(name: str) -> Dict[str, Any]:
 
 
 def save_mod_file(name: str, filename: str, data: bytes) -> Dict[str, Any]:
-    """
-    Write uploaded .jar bytes into <instance>/mods/.
-    Only .jar extension is accepted for uploads (not .jar.disabled).
-    """
     clean, instance_path = require_instance_dir(name)
 
     safe_fn = _validate_filename(filename)

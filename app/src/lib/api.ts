@@ -204,7 +204,6 @@ export const api = {
     return data
   },
 
-  /** Flag a running task as cancelled; the SSE stream still ends with `complete`. */
   async cancelTask(taskId: string): Promise<{ task_id: string; cancelled: boolean }> {
     const { data } = await getApiClient().delete(
       `/api/tasks/${encodeURIComponent(taskId)}/cancel`
@@ -249,7 +248,14 @@ export const api = {
     return data
   },
 
-  // ── Mod Management ────────────────────────────────────────────────────────
+  async listBackgrounds(): Promise<{ id: string; url: string }[]> {
+    const { data } = await getApiClient().get<{ backgrounds: { id: string }[] }>('/api/settings/backgrounds')
+    const { port, token } = getSession()
+    return data.backgrounds.map(({ id }) => ({
+      id,
+      url: `http://127.0.0.1:${port}/api/settings/backgrounds/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`,
+    }))
+  },
 
   async listMods(name: string): Promise<Mod[]> {
     const { data } = await getApiClient().get<ListModsResponse>(
@@ -289,13 +295,10 @@ export const api = {
     const { data } = await getApiClient().post<UploadModResponse>(
       `/api/instances/${encodeURIComponent(name)}/mods/upload`,
       form,
-      // Let the browser set Content-Type with the correct multipart boundary
       { headers: { 'Content-Type': undefined } }
     )
     return data
   },
-
-  // ── Java Runtime Management ───────────────────────────────────────────────
 
   async listJavaInstalls(): Promise<JavaInstall[]> {
     const { data } = await getApiClient().get<JavaListResponse>('/api/system/java/list')
@@ -310,16 +313,12 @@ export const api = {
     return data
   },
 
-  // ── Changelog & Releases ──────────────────────────────────────────────────
-
   async getChangelog(forceRefresh = false): Promise<ChangelogResponse> {
     const { data } = await getApiClient().get<ChangelogResponse>('/api/settings/changelog', {
       params: { refresh: forceRefresh },
     })
     return data
   },
-
-  // ── Marketplace (Sprint 3A) ───────────────────────────────────────────────
 
   async marketplaceSearch(params: {
     q?: string
@@ -370,8 +369,6 @@ export const api = {
     return data
   },
 
-  // ── System Diagnostics & GDPR Bug Report (Sprint 3A) ──────────────────────
-
   async getDiagnostics(): Promise<DiagnosticsContext> {
     const { data } = await getApiClient().get<DiagnosticsContext>('/api/system/diagnostics')
     return data
@@ -385,14 +382,10 @@ export const api = {
     return data
   },
 
-  // ── Update Checker (Sprint 3A) ─────────────────────────────────────────────
-
   async checkUpdate(): Promise<UpdateCheckResponse> {
     const { data } = await getApiClient().get<UpdateCheckResponse>('/api/settings/check-update')
     return data
   },
-
-  // ── Ely.by Authentication ────────────────────────────────────────────────
 
   async elybyLogin(payload: {
     username: string
@@ -429,8 +422,6 @@ export const api = {
     return data
   },
 
-  // ── Supporter Badge System (Sprint 3A++) ────────────────────────────────
-
   async verifySupporter(token: string): Promise<SupporterVerifyResponse> {
     const { data } = await getApiClient().post<SupporterVerifyResponse>(
       '/api/supporter/verify',
@@ -465,8 +456,6 @@ export const api = {
     return data
   },
 
-  // ── Modpack System (Sprint 3B) ─────────────────────────────────────────────
-
   async modpackUpload(file: File): Promise<ModpackUploadResponse> {
     const formData = new FormData()
     formData.append('file', file)
@@ -489,8 +478,6 @@ export const api = {
     )
     return data
   },
-
-  // ── Diagnostics & Repair (Sprint 4) ────────────────────────────────────────
 
   async verifyIntegrity(instanceName: string): Promise<RepairTaskResponse> {
     const { data } = await getApiClient().post<RepairTaskResponse>(
@@ -517,8 +504,6 @@ export const api = {
     const { data } = await getApiClient().post<CleanCacheResponse>('/api/repair/clean-cache')
     return data
   },
-
-  // ── Discord Rich Presence & Theme Music (Sprint 4) ─────────────────────────
 
   async updateDiscordRpc(
     payload: DiscordRpcUpdatePayload

@@ -6,14 +6,6 @@ import type {
   TaskProgressEvent,
 } from './types'
 
-/**
- * Silence budget before the stream is declared dead (GLOBAL RULE 1).
- *
- * The sidecar emits a `heartbeat` data frame every 5s, so two missed heartbeats
- * mean the connection — not the task — is gone. Without this watchdog a sidecar
- * that OOMs or crashes mid-task leaves the UI spinning forever, because
- * EventSource silently retries instead of surfacing an error.
- */
 export const HEARTBEAT_TIMEOUT_MS = 10_000
 
 export interface TaskHandlers {
@@ -47,7 +39,6 @@ export function subscribeTask(taskId: string, handlers: TaskHandlers): () => voi
     handlers.onError?.(message)
   }
 
-  // Any frame (including a heartbeat) proves the stream is alive.
   const armWatchdog = () => {
     if (finished) return
     if (watchdog !== null) clearTimeout(watchdog)
@@ -72,6 +63,8 @@ export function subscribeTask(taskId: string, handlers: TaskHandlers): () => voi
       return
     }
 
+    if (!event || typeof event !== 'object') return
+
     if (event.type === 'progress') handlers.onProgress?.(event)
     else if (event.type === 'log') handlers.onLog?.(event)
     else if (event.type === 'heartbeat') handlers.onHeartbeat?.(event.timestamp)
@@ -82,7 +75,14 @@ export function subscribeTask(taskId: string, handlers: TaskHandlers): () => voi
     }
   }
 
-  source.onerror = () => fail('Lost connection to the task event stream')
+  source.onerror = () => {
+    if (finished) return
+    if (source.readyState === EventSource.CLOSED) {
+      fail('Lost connection to the task event stream')
+    } else {
+      armWatchdog()
+    }
+  }
 
   armWatchdog()
 

@@ -13,14 +13,9 @@ from sidecar.services import supporter as supporter_svc
 
 WORKER_API_BASE = "https://phantomx-supporter-api.hoanglonggg79.workers.dev"
 
-# Re-exported: the RSA public key and the offline token decoder now live in the
-# service layer so the launch path (`instances._launch` → Discord RPC) can use
-# them without going through FastAPI.
 SUPPORTER_PUBLIC_KEY_PEM = supporter_svc.SUPPORTER_PUBLIC_KEY_PEM
 verify_token = supporter_svc.verify_token
 _verify_token = supporter_svc.verify_token
-
-# ── Request / Response models ─────────────────────────────────────────────────
 
 router = APIRouter(tags=["supporter"])
 
@@ -33,11 +28,8 @@ class RedeemRequest(BaseModel):
     key: str = Field(min_length=3, max_length=100)
 
 
-# ── Verification & Persistence logic ──────────────────────────────────────────
-
 
 def _persist_cloud_supporter(result: Dict[str, Any], key_code: str, hwid_hash: str) -> None:
-    """Save active Cloudflare D1 supporter status to config.json for session restore."""
     with core_service.edit_config() as cfg:
         existing_supporter = cfg.get("supporter", {})
         theme = existing_supporter.get("theme", "default")
@@ -55,7 +47,6 @@ def _persist_cloud_supporter(result: Dict[str, Any], key_code: str, hwid_hash: s
 
 
 def _persist_legacy_supporter(result: Dict[str, Any], token: str) -> None:
-    """Save legacy RSA supporter status to config.json."""
     with core_service.edit_config() as cfg:
         existing_supporter = cfg.get("supporter", {})
         theme = existing_supporter.get("theme", "default")
@@ -72,17 +63,13 @@ def _persist_legacy_supporter(result: Dict[str, Any], token: str) -> None:
 
 
 def _revoke_supporter() -> None:
-    """Remove supporter status from config.json."""
     with core_service.edit_config() as cfg:
         cfg.pop("supporter", None)
     logger.info('Supporter badge removed from local config')
 
 
-# ── Cloudflare Worker Client ──────────────────────────────────────────────────
-
 
 def _call_worker_redeem(key: str, hwid_hash: str, uuid: Optional[str] = None) -> Dict[str, Any]:
-    """Call Cloudflare Worker POST /redeem endpoint."""
     url = f"{WORKER_API_BASE}/redeem"
     payload = {
         "key_code": key.strip().upper(),
@@ -94,7 +81,6 @@ def _call_worker_redeem(key: str, hwid_hash: str, uuid: Optional[str] = None) ->
         data = resp.json()
         if resp.status_code == 200 and data.get("valid"):
             return data
-        # Handle error responses
         err_msg = data.get("error", f"Redeem failed with status {resp.status_code}")
         return {
             "valid": False,
@@ -113,10 +99,6 @@ def _call_worker_redeem(key: str, hwid_hash: str, uuid: Optional[str] = None) ->
 
 
 def _check_worker_status_online(key_code: str, hwid_hash: str) -> Optional[Dict[str, Any]]:
-    """
-    Quick status check against Cloudflare Worker (timeout 3.5s).
-    Returns response dict if reachable, or None if offline/timed out.
-    """
     url = f"{WORKER_API_BASE}/verify"
     payload = {"key_code": key_code, "hwid": hwid_hash}
     try:
@@ -127,8 +109,6 @@ def _check_worker_status_online(key_code: str, hwid_hash: str) -> Optional[Dict[
         logger.debug(f"Online supporter sync skipped (offline or timeout): {e}")
     return None
 
-
-# ── API Endpoints ─────────────────────────────────────────────────────────────
 
 
 @router.post("/redeem")
@@ -143,7 +123,6 @@ def redeem_supporter(body: RedeemRequest) -> Dict[str, Any]:
 
     current_hwid = hwid.get_hwid_hash()
 
-    # Get active Ely.by or player UUID if available
     active_uuid = None
     try:
         profile = elyby_auth.get_public_profile()
@@ -161,7 +140,6 @@ def redeem_supporter(body: RedeemRequest) -> Dict[str, Any]:
             "discord_id": result.get("discord_id"),
         }
 
-    # Error handling with clear messages
     status_code = result.get("status_code", 400)
     raise HTTPException(
         status_code=status_code if status_code in (400, 403, 404, 429) else 400,
@@ -184,11 +162,9 @@ def verify_supporter(body: VerifyRequest) -> Dict[str, Any]:
     """
     input_str = body.token.strip()
 
-    # Auto-detect Cloud Key format
     if input_str.upper().startswith("PX-") or len(input_str) < 64:
         return redeem_supporter(RedeemRequest(key=input_str))
 
-    # Fallback to Legacy RSA token verification
     result = _verify_token(input_str)
     if result["valid"]:
         _persist_legacy_supporter(result, token=input_str)
@@ -225,22 +201,18 @@ def get_supporter_status() -> Dict[str, Any]:
 
         supporter_type = supporter_data.get("type", "cloud" if "key_code" in supporter_data else "rsa_offline")
 
-        # ── Case 1: Cloud Supporter (HWID + Serverless) ──────────────────────
         if supporter_type == "cloud" or "key_code" in supporter_data:
             key_code = supporter_data.get("key_code")
             saved_hwid = supporter_data.get("hwid")
             current_hwid = hwid.get_hwid_hash()
 
-            # HWID integrity check
             if saved_hwid and saved_hwid != current_hwid:
                 logger.warning("Supporter config HWID does not match current machine HWID. Rejecting.")
                 return {"active": False, "hwid_mismatch": True}
 
-            # Online sync (Fast 3.5s timeout, non-blocking if offline)
             if key_code and current_hwid:
                 online_check = _check_worker_status_online(key_code, current_hwid)
                 if online_check is not None:
-                    # Server is reachable
                     if online_check.get("revoked"):
                         logger.warning(f"Supporter key {key_code} was revoked: {online_check.get('reason')}")
                         _revoke_supporter()
@@ -254,7 +226,6 @@ def get_supporter_status() -> Dict[str, Any]:
                         _revoke_supporter()
                         return {"active": False}
 
-            # Offline or Online Valid: Return active status
             return {
                 "active": True,
                 "badge": supporter_data.get("badge", "supporter"),
@@ -264,7 +235,6 @@ def get_supporter_status() -> Dict[str, Any]:
                 "key_code": key_code,
             }
 
-        # ── Case 2: Legacy RSA Offline Token ─────────────────────────────────
         token = supporter_data.get("token")
         if not token or not isinstance(token, str):
             return {"active": False}

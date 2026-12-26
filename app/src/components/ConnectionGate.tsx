@@ -74,7 +74,7 @@ export function ConnectionGate() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void connect()}
+              onClick={() => void connect(true)}
               className="border-white/15 hover:border-accent hover:text-accent"
             >
               <RefreshCw className="size-4" />

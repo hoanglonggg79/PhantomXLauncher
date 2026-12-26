@@ -85,7 +85,6 @@ export function TaskConsole() {
             {task.total > 0 && (
               <span className="font-mono text-[11px] text-muted">{pct}%</span>
             )}
-            {/* Rule 1: a running task must always be escapable, never a dead end. */}
             {task.running && (
               <Button
                 variant="danger"

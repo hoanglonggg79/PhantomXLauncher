@@ -23,16 +23,12 @@ from sidecar.services.tasks import TaskCancelled, TaskContext
 from sidecar.utils import file_ops, path_resolver
 
 MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-# Asset object base — honours the same mirror override as the installer
-# (scr/downloads.py: ASSET_MIRROR / PHANTOMX_ASSET_MIRROR) so repair downloads from
-# the same source the install used.
 _ASSET_MIRROR = os.environ.get("PHANTOMX_ASSET_MIRROR", "").strip().rstrip("/")
 ASSETS_BASE = f"{_ASSET_MIRROR}/assets" if _ASSET_MIRROR else "https://resources.download.minecraft.net"
 MAX_WORKERS = 6
 
 
 def sha1_file(path: Path) -> str:
-    """Compute SHA-1 hash of a file efficiently using 64KB chunks."""
     h = hashlib.sha1()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
@@ -60,8 +56,6 @@ def _healthy(path: Path, meta: dict, deep: bool) -> bool:
     if deep and meta.get('checksums'):
         return sha1_file(path) in meta['checksums']
     if deep and meta.get('loader_jar'):
-        # Some loader repositories publish no checksum. At least reject HTML,
-        # truncated archives and damaged ZIP members before replacing the JAR.
         try:
             with zipfile.ZipFile(path) as jar:
                 return bool(jar.filelist) and jar.testzip() is None
@@ -71,7 +65,6 @@ def _healthy(path: Path, meta: dict, deep: bool) -> bool:
 
 
 def _loader_artifact(lib: dict) -> dict:
-    """Resolve explicit Forge artifacts and Fabric/Quilt Maven coordinates."""
     artifact = lib.get('downloads', {}).get('artifact') or {}
     relative = artifact.get('path')
     if not relative:
@@ -79,7 +72,6 @@ def _loader_artifact(lib: dict) -> dict:
         if not isinstance(name, str) or not re.fullmatch(r'[\w.-]+(?::[\w.+-]+){2,3}(?:@[\w.-]+)?', name):
             raise RuntimeError(f'Tọa độ Maven không hợp lệ: {name}')
         relative = Path(get_library_path(name, '')).relative_to('libraries').as_posix()
-    # An explicitly empty URL denotes an installer-generated file (e.g. Forge patches).
     url = artifact.get('url')
     if url is None:
         repo = lib.get('url', 'https://libraries.minecraft.net')
@@ -94,7 +86,6 @@ def _loader_artifact(lib: dict) -> dict:
 
 
 def _restore(ctx: TaskContext, path: Path, meta: dict) -> None:
-    """Keep the previous file until the complete replacement passes verification."""
     if not meta.get('url'):
         raise RuntimeError(f"Thiếu URL tải {path.name}")
     url = meta['url']
@@ -188,7 +179,6 @@ def check_files(ctx: TaskContext, inst, *, deep: bool = False) -> Dict[str, Any]
 
 
 def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
-    """Play uses local metadata and sizes. Explicit Repair also checks SHA-1."""
     start_time = time.monotonic()
     game_dir = Path(inst.game_dir)
     mc_ver = inst.version_id
@@ -255,7 +245,6 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
                 if is_loader:
                     summary['scanned_loader_libs'] += 1
             else:
-                # Keep the loader repository but retain stronger inherited metadata.
                 previous = seen_libs[path]
                 for key in ('sha1', 'size'):
                     if previous.get(key) is None and artifact.get(key) is not None:
@@ -342,11 +331,8 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
     return summary
 
 
-# ── Crash Log Analyzer (80/20 Rule Regex Pattern Matching) ───────────────────
-
 
 def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
-    """Classify the newest readable session log or crash report."""
     inst = get_instance(instance_name)
     game_dir = Path(inst.game_dir)
 
@@ -380,7 +366,6 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": "",
         }
 
-    # Crash reports usually put the cause first; latest.log ends with the current session's failure.
     window = 1024 * 1024
     try:
         with target_log.open('rb') as stream:
@@ -407,14 +392,12 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
         }
 
     if target_log.parent == crash_dir:
-        # Keep the exception at the top even when the mod list spans megabytes.
         full_log_capped = content if len(content) <= 60000 else content[:30000] + '\n...\n' + content[-29995:]
         snippet = '\n'.join(full_log_capped.splitlines()[:150])
     else:
         full_log_capped = content[-60000:]
         snippet = '\n'.join(full_log_capped.splitlines()[-150:])
 
-    # 1. Out of Memory (OOM)
     heap_error = 'java.lang.OutOfMemoryError' in content
     native_error = 'There is insufficient memory for the Java Runtime Environment' in content
     if heap_error or native_error:
@@ -432,11 +415,8 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": full_log_capped,
         }
 
-    # A loader can wrap a Java error. Read the required major, not the runtime's maximum.
     java_match = re.search(r'UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime', content)
 
-    # 2. Mod Conflicts / Missing Dependencies
-    # Fabric / Forge / NeoForge common missing dependency patterns
     mod_match = re.search(
         r"(?:Missing or unsupported mandatory dependencies|Mod '[^'\r\n]+'(?: \([^\r\n)]*\))?(?: [\w.+-]+)? requires|Incompatible mod set|Incompatible mods found)[^\r\n]{0,300}",
         content,
@@ -456,7 +436,6 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": full_log_capped,
         }
 
-    # 3. Java Runtime Mismatch
     if java_match:
         context = content[java_match.start():java_match.start() + 2048]
         detail = context[:300].splitlines()[0]
@@ -477,7 +456,6 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": full_log_capped,
         }
 
-    # 4. Fallback / Other Errors
     has_error_lines = target_log.parent == crash_dir or any(
         err in content
         for err in ("FATAL", "Exception in thread", "Crash Report UUID", "Minecraft has crashed", "net.fabricmc.loader.impl.FormattedException:")
@@ -496,14 +474,8 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
     }
 
 
-# ── Clean Cache & Reset Options ──────────────────────────────────────────────
-
 
 def reset_options(instance_name: str) -> Dict[str, Any]:
-    """
-    Backs up options.txt to options.txt.bak and resets options.txt
-    to vanilla defaults to fix graphic/display driver crash issues.
-    """
     inst = get_instance(instance_name)
     with preparation(inst):
         return _reset_options(inst)
@@ -547,10 +519,6 @@ def _reset_options(inst) -> Dict[str, Any]:
 
 
 def clean_cache() -> Dict[str, Any]:
-    """
-    Cleans temp folders, .tmp download chunks, and cached logs
-    under %LOCALAPPDATA% (or portable data directory).
-    """
     base_dir = path_resolver.get_base_dir()
     cleaned_items = 0
     cleaned_bytes = 0
@@ -574,10 +542,8 @@ def clean_cache() -> Dict[str, Any]:
                         failed_items += 1
                         logger.warning(f'Cannot remove {item}: {exc}')
 
-    # Also clean .tmp_dl or .tmp files in instances/
     inst_dir = path_resolver.get_instances_dir()
     if inst_dir.exists():
-        # Avoid active writes and unrelated names such as world.tmp.backup.
         cutoff = time.time() - 86400
         for tmp_file in inst_dir.glob("**/*.tmp*"):
             if tmp_file.suffix.lower() in ('.tmp', '.tmp_dl') and tmp_file.is_file():

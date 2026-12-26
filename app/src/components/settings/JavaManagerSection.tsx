@@ -155,7 +155,6 @@ export function JavaManagerSection() {
 
   return (
     <div className="grid gap-4">
-      {/* Current status banner */}
       {java && (
         <div
           className={`flex items-start gap-3 rounded-lg border p-3 text-xs ${java.ok
@@ -179,7 +178,6 @@ export function JavaManagerSection() {
         </div>
       )}
 
-      {/* Version mapping info */}
       <div className="rounded-lg border border-white/5 bg-slate-950/40 px-3 py-2">
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
           Required by Minecraft version
@@ -204,7 +202,6 @@ export function JavaManagerSection() {
         </div>
       </div>
 
-      {/* Installed JREs list */}
       <div>
         <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -254,7 +251,6 @@ export function JavaManagerSection() {
         </div>
       </div>
 
-      {/* Download section */}
       <div>
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
           Download managed runtime (Eclipse Temurin)

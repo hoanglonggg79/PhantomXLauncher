@@ -6,7 +6,7 @@ PhantomX is a Windows desktop launcher for Minecraft: Java Edition. Each instanc
 
 ## Run on Windows
 
-1. Extract the entire Windows x64 archive. Keep `PhantomX.exe` and `binaries/sidecar/` together. The build includes the Python backend.
+1. Extract the entire Windows x64 archive. Keep `PhantomX.exe`, `binaries/sidecar/` and `backgrounds/` together. The build includes the Python backend; wallpaper images in `backgrounds/` are served by the sidecar at runtime, so they can be added or replaced without rebuilding.
 2. Start `PhantomX.exe`, choose an account and create an instance. Select Vanilla, Fabric, Quilt, Forge or NeoForge.
 3. Install a compatible Java runtime in Settings if needed. Launch from the library or use Quick Play for a recent instance.
 

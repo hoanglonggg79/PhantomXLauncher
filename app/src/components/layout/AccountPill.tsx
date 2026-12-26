@@ -64,7 +64,6 @@ export function AccountPill() {
             aria-label="Tài khoản"
           >
             {isElyby && profile ? (
-              // Ely.by avatar — với emerald ring nếu là supporter
               <div
                 className={cn(
                   'relative size-7 rounded-full',

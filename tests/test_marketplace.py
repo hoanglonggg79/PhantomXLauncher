@@ -107,7 +107,7 @@ class MarketplaceTests(unittest.TestCase):
         self.get.return_value.iter_content.side_effect = download
         with (patch.object(instances, 'get_instance', return_value=instance),
               self.assertRaises(instances.InstanceError)):
-            marketplace.install_mod_task('demo', target.name, 'url', 'Example', 'modrinth', Mock())
+            marketplace.install_mod_task('demo', target.name, 'https://example.org/mod.jar', 'Example', 'modrinth', Mock())
         self.assertEqual(target.read_bytes(), b'old')
         self.assertEqual(list(target.parent.iterdir()), [target])
 

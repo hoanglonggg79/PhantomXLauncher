@@ -1,6 +1,6 @@
 mod sidecar;
 
-use sidecar::{get_sidecar_info, init_sidecar_state, SidecarState};
+use sidecar::{get_sidecar_info, retry_sidecar_start, SidecarState};
 use tauri::Manager;
 
 #[tauri::command]
@@ -23,30 +23,33 @@ async fn close_launcher(window: tauri::Window, state: tauri::State<'_, SidecarSt
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::async_runtime::block_on(async {
-        let sidecar_state = init_sidecar_state()
-            .await
-            .expect("Failed to initialize sidecar. Is Python installed and sidecar/main.py valid?");
+    let sidecar_state = SidecarState::pending();
 
-        let app = tauri::Builder::default()
-            .plugin(tauri_plugin_opener::init())
-            .manage(sidecar_state)
-            .invoke_handler(tauri::generate_handler![
-                get_sidecar_info,
-                hide_launcher,
-                show_launcher,
-                close_launcher
-            ])
-            .build(tauri::generate_context!())
-            .expect("error while building tauri application");
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .manage(sidecar_state)
+        .setup(|app| {
+            let state = app.state::<SidecarState>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = state.start().await;
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_sidecar_info,
+            retry_sidecar_start,
+            hide_launcher,
+            show_launcher,
+            close_launcher
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
 
-        app.run(|app_handle, event| {
-            if let tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. } = event {
-                if let Some(state) = app_handle.try_state::<SidecarState>() {
-                    state.kill_child();
-                }
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. } = event {
+            if let Some(state) = app_handle.try_state::<SidecarState>() {
+                state.kill_child();
             }
-        });
+        }
     });
 }
-

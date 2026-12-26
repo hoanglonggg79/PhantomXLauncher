@@ -9,18 +9,15 @@ from sidecar.services.bus import get_event_bus
 
 
 class TaskCancelled(Exception):
-    """Raised inside a worker when the client cancelled the task."""
+    pass
 
 
 class TaskContext:
-    """Handles passed to a worker: emits onto the task's SSE stream."""
 
     def __init__(self, task_id: str):
         self.task_id = task_id
         self._bus = get_event_bus()
         self._cancelled = threading.Event()
-        # Name of the step currently running. Recorded so a cancel can say *where*
-        # it landed, and so a late cancel can be reported honestly.
         self._stage = "starting"
 
     @property
@@ -28,10 +25,6 @@ class TaskContext:
         return self._stage
 
     def mark_stage(self, stage: str) -> None:
-        """
-        Declare the step about to run. Raises TaskCancelled when a cancel already
-        arrived, so the worker stops before doing more work instead of after.
-        """
         self._stage = stage
         self.check_cancelled(stage)
 
@@ -42,11 +35,6 @@ class TaskContext:
         self._bus.emit_progress(self.task_id, current, total, label)
 
     def cancel(self, *, actor: str = "client") -> None:
-        """
-        Flag the task as cancelled. Cooperative: the worker only stops where it
-        calls check_cancelled()/mark_stage() (or reads .cancelled), so blocking
-        third-party installers keep running until their current step returns.
-        """
         if self._cancelled.is_set():
             return
         self._cancelled.set()
@@ -58,7 +46,6 @@ class TaskContext:
         )
 
     def check_cancelled(self, step: str = "") -> None:
-        """Raise TaskCancelled if cancellation was requested. Call between steps."""
         if self._cancelled.is_set():
             raise TaskCancelled(f"Task cancelled at stage '{step or self._stage}'")
 
@@ -76,11 +63,6 @@ def start_task(
     *,
     name: str = "task",
 ) -> str:
-    """
-    Create a task id, run fn(ctx) on a daemon thread, and emit a terminal
-    complete event whether it returns or raises. Returns the task id
-    immediately so the client can subscribe to /api/events/{task_id}.
-    """
     bus = get_event_bus()
     task_id = bus.create_task()
     ctx = TaskContext(task_id)
@@ -93,9 +75,6 @@ def start_task(
             result = fn(ctx)
             payload = result if isinstance(result, dict) else None
             if ctx.cancelled:
-                # The cancel arrived while the last blocking step was finishing.
-                # The work may be done, but the client asked to stop: never report
-                # a clean success, and say which stage the cancel landed on.
                 logger.info(
                     f"Task {name} ({task_id}) returned after cancel "
                     f"(stage '{ctx.stage}') — emitting cancelled, not success"
@@ -143,10 +122,6 @@ def get_context(task_id: str) -> Optional[TaskContext]:
 
 
 def request_cancel(task_id: str, *, actor: str = "client") -> bool:
-    """
-    Flag a running task as cancelled. Returns False when the id is unknown, i.e.
-    the task already finished (or never existed).
-    """
     ctx = get_context(task_id)
     if ctx is None:
         logger.info(

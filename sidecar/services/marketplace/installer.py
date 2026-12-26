@@ -1,13 +1,54 @@
 from __future__ import annotations
 
+import ipaddress
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from loguru import logger
 
+from sidecar.services.mods import ModError, _validate_filename
 from sidecar.services.tasks import TaskContext
 from sidecar.utils.file_ops import safe_file_operation
+
+MAX_MOD_DOWNLOAD_BYTES = 500 * 1024 * 1024
+
+
+def validate_mod_filename(filename: str) -> str:
+    name = (filename or "").strip()
+    if not name.lower().endswith(".jar"):
+        name = f"{name}.jar"
+    try:
+        return _validate_filename(name)
+    except ModError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def validate_download_url(download_url: str) -> str:
+    url = (download_url or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("download_url must be a valid https URL")
+    if parsed.username or parsed.password:
+        raise ValueError("download_url must not contain credentials")
+    host = parsed.hostname.lower()
+    if host in {"localhost"} or host.endswith(".local") or host.endswith(".internal"):
+        raise ValueError("download_url host is not allowed")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and not ip.is_global:
+        raise ValueError("download_url host is not allowed")
+    return url
+
+
+def safe_target_file(mods_dir: Path, filename: str) -> Path:
+    target = (mods_dir / filename).resolve()
+    if not target.is_relative_to(mods_dir.resolve()):
+        raise ValueError(f"Unsafe mod filename: {filename!r}")
+    return target
 
 from .client import USER_AGENT, _SESSION
 from .compatibility import validate_mod_compat
@@ -39,7 +80,8 @@ def install_mod_task(
     inst_dir = Path(instance.game_dir)
     mods_dir = inst_dir / "mods"
     mods_dir.mkdir(parents=True, exist_ok=True)
-    target_file = mods_dir / filename
+    filename = validate_mod_filename(filename)
+    target_file = safe_target_file(mods_dir, filename)
 
     ctx.mark_stage("download mod")
     ctx.log(f"Starting installation of '{project_title}' ({source}) into instance '{instance_name}'…")
@@ -47,6 +89,7 @@ def install_mod_task(
 
     if not download_url:
         raise ValueError(f"No valid download URL provided for {filename}.")
+    download_url = validate_download_url(download_url)
 
     ctx.check_cancelled()
 
@@ -69,8 +112,10 @@ def install_mod_task(
             for chunk in resp.iter_content(chunk_size=chunk_size):
                 ctx.check_cancelled()
                 if chunk:
-                    f.write(chunk)
                     downloaded += len(chunk)
+                    if downloaded > MAX_MOD_DOWNLOAD_BYTES:
+                        raise OSError(f"Mod download exceeds size limit: {filename}")
+                    f.write(chunk)
                     if total_size > 0:
                         percent = int((downloaded / total_size) * 100)
                         ctx.progress(

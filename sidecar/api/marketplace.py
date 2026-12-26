@@ -128,9 +128,11 @@ def install_mod(payload: InstallModPayload) -> Dict[str, Any]:
             detail=f"Instance '{payload.instance_name}' đang chạy game. Vui lòng tắt Minecraft trước khi cài đặt mod!",
         )
 
-    clean_filename = payload.filename.strip()
-    if not clean_filename.endswith(".jar"):
-        clean_filename = f"{clean_filename}.jar"
+    try:
+        clean_filename = marketplace.validate_mod_filename(payload.filename)
+        clean_url = marketplace.validate_download_url(payload.download_url)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
     try:
         # The selected file's metadata takes precedence over filename heuristics.
@@ -151,7 +153,7 @@ def install_mod(payload: InstallModPayload) -> Dict[str, Any]:
         lambda ctx: marketplace.install_mod_task(
             instance_name=payload.instance_name,
             filename=clean_filename,
-            download_url=payload.download_url,
+            download_url=clean_url,
             project_title=payload.project_title or payload.project_id,
             source=payload.source,
             ctx=ctx,

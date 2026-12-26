@@ -17,7 +17,7 @@ export interface AppSlice {
   updateDismissed: boolean
   startupStep: string
   startupProgress: number
-  connect: () => Promise<void>
+  connect: (retry?: boolean) => Promise<void>
   checkForUpdate: (silent?: boolean) => Promise<void>
   dismissUpdate: () => void
   updateDiscordStatus: (
@@ -39,7 +39,7 @@ export const createAppSlice: AppSliceCreator<AppSlice> = (set, get) => ({
   startupStep: 'Khởi tạo PhantomX Core & Sidecar Handshake...',
   startupProgress: 10,
 
-  connect: async () => {
+  connect: async (retry = false) => {
     set({
       connection: 'connecting',
       connectionError: '',
@@ -47,7 +47,7 @@ export const createAppSlice: AppSliceCreator<AppSlice> = (set, get) => ({
       startupProgress: 20,
     })
     try {
-      const info = await getSidecarInfo()
+      const info = await getSidecarInfo(retry)
       initApiClient(info)
       await api.health()
 

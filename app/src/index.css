@@ -133,8 +133,6 @@
 .featured-instance .instance-actions button { height: 44px; font-size: 14px; border-radius: 12px; }
 .featured-instance .instance-actions button:last-child { width: 44px; }
 
-/* ── Supporter Badge Animations ─────────────────────────────────────────── */
-
 @keyframes supporter-glow {
   0%, 100% {
     box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
@@ -166,9 +164,6 @@
   100% { background-position: 0% 50%; }
 }
 
-/* ── Supporter Exclusive Themes ─────────────────────────────────────────── */
-
-/* Cyberpunk Neon — Deep purple, Magenta + Cyan neon */
 [data-theme="cyberpunk"] {
   --color-void: #0a0014;
   --color-void-deep: #080010;
@@ -207,7 +202,6 @@
   );
 }
 
-/* Synthwave — Dark purple haze, Hot Pink + Gold */
 [data-theme="synthwave"] {
   --color-void: #0d0221;
   --color-void-deep: #0a0019;

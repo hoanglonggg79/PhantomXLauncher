@@ -12,8 +12,6 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const HANDSHAKE_PREFIX: &str = "PHANTOMX_READY:";
-/// 15s, not 5s: on a cold start Windows Defender scans the Nuitka-compiled
-/// sidecar binary before it runs, which pushes first boot to 8-10 seconds.
 const HANDSHAKE_TIMEOUT_SECS: u64 = 15;
 
 #[cfg(windows)]
@@ -27,12 +25,53 @@ pub struct SidecarInfo {
     pub token: String,
 }
 
+#[derive(Clone)]
 pub struct SidecarState {
     pub child: Arc<Mutex<Option<Child>>>,
     pub info: Arc<Mutex<Option<SidecarInfo>>>,
+    pub startup_error: Arc<Mutex<Option<String>>>,
+    startup_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl SidecarState {
+    pub fn pending() -> Self {
+        Self {
+            child: Arc::new(Mutex::new(None)),
+            info: Arc::new(Mutex::new(None)),
+            startup_error: Arc::new(Mutex::new(None)),
+            startup_lock: Arc::new(tokio::sync::Mutex::new(())),
+        }
+    }
+
+    pub async fn start(&self) -> Result<SidecarInfo, String> {
+        let _guard = self.startup_lock.lock().await;
+        if let Ok(slot) = self.info.lock() {
+            if let Some(info) = &*slot {
+                return Ok(info.clone());
+            }
+        }
+        match spawn_sidecar().await {
+            Ok((child, info)) => {
+                if let Ok(mut slot) = self.child.lock() {
+                    *slot = Some(child);
+                }
+                if let Ok(mut slot) = self.info.lock() {
+                    *slot = Some(info.clone());
+                }
+                if let Ok(mut slot) = self.startup_error.lock() {
+                    *slot = None;
+                }
+                Ok(info)
+            }
+            Err(e) => {
+                if let Ok(mut slot) = self.startup_error.lock() {
+                    *slot = Some(e.clone());
+                }
+                Err(e)
+            }
+        }
+    }
+
     pub fn kill_child(&self) {
         if let Ok(mut child) = self.child.lock() {
             if let Some(mut process) = child.take() {
@@ -43,14 +82,6 @@ impl SidecarState {
     }
 }
 
-impl Drop for SidecarState {
-    fn drop(&mut self) {
-        self.kill_child();
-    }
-}
-
-/// How the sidecar is started: a compiled binary in the portable release layout,
-/// or `python -m sidecar.main` from the repository during development.
 #[derive(Debug)]
 enum SidecarSource {
     Bundled(PathBuf),
@@ -64,7 +95,6 @@ fn exe_dir() -> Option<PathBuf> {
         .map(|p| p.to_path_buf())
 }
 
-/// Portable layout: <base>/binaries/sidecar/phantomx-sidecar.exe
 fn find_bundled(base: &Path) -> Option<PathBuf> {
     for name in SIDECAR_BINARIES {
         let candidate = base.join("binaries").join("sidecar").join(name);
@@ -75,7 +105,6 @@ fn find_bundled(base: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Dev layout: the nearest ancestor holding sidecar/main.py
 fn find_project_root(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
@@ -149,7 +178,6 @@ fn build_command(source: &SidecarSource) -> Command {
     cmd
 }
 
-/// Reads stdout until the handshake line appears, ignoring anything before it.
 fn read_handshake(stdout: ChildStdout) -> Result<String, String> {
     let mut reader = BufReader::new(stdout);
     let mut line = String::new();
@@ -199,7 +227,6 @@ fn kill(child: &mut Child) {
     let _ = child.wait();
 }
 
-/// Spawns the Python sidecar and waits for the handshake (HANDSHAKE_TIMEOUT_SECS).
 pub async fn spawn_sidecar() -> Result<(Child, SidecarInfo), String> {
     let source = resolve_source()?;
 
@@ -249,23 +276,27 @@ pub async fn spawn_sidecar() -> Result<(Child, SidecarInfo), String> {
     }
 }
 
-/// Tauri command to get sidecar connection info
 #[tauri::command]
 pub fn get_sidecar_info(state: tauri::State<SidecarState>) -> Result<SidecarInfo, String> {
-    state
+    let info = state
         .info
         .lock()
         .map_err(|_| "Failed to lock info".to_string())?
-        .clone()
-        .ok_or("Sidecar not initialized".to_string())
+        .clone();
+    if let Some(info) = info {
+        return Ok(info);
+    }
+    if let Ok(slot) = state.startup_error.lock() {
+        if let Some(e) = &*slot {
+            return Err(format!("STARTUP_FAILED: {e}"));
+        }
+    }
+    Err("Sidecar not initialized".to_string())
 }
 
-/// Initialize sidecar state during Tauri setup
-pub async fn init_sidecar_state() -> Result<SidecarState, String> {
-    let (child, info) = spawn_sidecar().await?;
-
-    Ok(SidecarState {
-        child: Arc::new(Mutex::new(Some(child))),
-        info: Arc::new(Mutex::new(Some(info))),
-    })
+#[tauri::command]
+pub async fn retry_sidecar_start(
+    state: tauri::State<'_, SidecarState>,
+) -> Result<SidecarInfo, String> {
+    state.start().await
 }

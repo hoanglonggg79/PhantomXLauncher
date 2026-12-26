@@ -16,6 +16,33 @@ from sidecar.utils import path_resolver
 
 router = APIRouter(tags=["modpack"])
 
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def modpack_upload_dir() -> Path:
+    return path_resolver.get_cache_dir() / "modpack_uploads"
+
+
+def resolve_upload_path(local_path: str) -> Path:
+    upload_dir = modpack_upload_dir().resolve()
+    candidate = Path(local_path).resolve()
+    if not candidate.is_relative_to(upload_dir):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Đường dẫn modpack nằm ngoài thư mục tải lên tạm thời.",
+        )
+    if candidate.suffix.lower() not in (".zip", ".mrpack"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Định dạng modpack không được hỗ trợ.",
+        )
+    if not candidate.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tệp modpack tạm thời không tồn tại trên hệ thống.",
+        )
+    return candidate
+
 
 class ModpackInstallPayload(BaseModel):
     name: str = Field(min_length=1, max_length=64)
@@ -39,16 +66,27 @@ async def upload_modpack(file: UploadFile = File(...)) -> Dict[str, Any]:
             detail="Định dạng không được hỗ trợ. Vui lòng tải lên file .zip hoặc .mrpack!",
         )
 
-    cache_dir = path_resolver.get_cache_dir() / "modpack_uploads"
+    cache_dir = modpack_upload_dir()
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    dest_filename = f"{uuid.uuid4().hex[:8]}_{filename}"
+    dest_filename = f"{uuid.uuid4().hex}{ext}"
     dest_path = cache_dir / dest_filename
+    written = 0
 
     try:
         with open(dest_path, "wb") as f:
             while chunk := await file.read(65536):
+                written += len(chunk)
+                if written > MAX_UPLOAD_BYTES:
+                    f.close()
+                    dest_path.unlink(missing_ok=True)
+                    raise HTTPException(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        detail="Tệp modpack quá lớn (tối đa 2 GB).",
+                    )
                 f.write(chunk)
+    except HTTPException:
+        raise
     except OSError as e:
         logger.error(f"Failed to write uploaded modpack file: {e}")
         raise HTTPException(
@@ -99,19 +137,13 @@ def install_modpack(payload: ModpackInstallPayload) -> Dict[str, Any]:
             detail=f"Instance mang tên '{clean_name}' đã tồn tại. Vui lòng chọn tên khác!",
         )
 
-    # Check local path
     if not payload.local_path:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Thiếu đường dẫn tệp modpack (local_path).",
         )
 
-    local_file = Path(payload.local_path)
-    if not local_file.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Tệp modpack tạm thời không tồn tại trên hệ thống.",
-        )
+    local_file = resolve_upload_path(payload.local_path)
 
     task_id = start_task(
         lambda ctx: modpack_svc.install_modpack_task(

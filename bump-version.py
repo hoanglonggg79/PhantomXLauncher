@@ -10,7 +10,7 @@ Các mục "khóa cứng" (pattern biết trước, sửa chính xác 1 vị tr�
     app/src-tauri/tauri.conf.json        (Rust shell)
     scr/core.py                          (APP_VERSION - nguồn sự thật của app)
     version.txt                          (update checker đọc từ GitHub raw)
-    sidecar/services/marketplace.py      (User-Agent)
+    sidecar/services/marketplace/client.py  (User-Agent)
     sidecar/services/modpack.py          (User-Agent)
     sidecar/services/diagnostics.py      (fallback)
     sidecar/services/changelog.py        (fallback)
@@ -46,13 +46,9 @@ if sys.platform == "win32":
 
 ROOT_DIR = Path(__file__).resolve().parent
 
-# Phạm vi quét tổng: chỉ file source code, không quét .md (ghi chú lịch sử
-# phiên bản trong README/release notes phải giữ nguyên) và không quét lockfile
-# (chứa version dependency trùng số với version app là chuyện bình thường).
 SWEEP_EXTENSIONS = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".txt"}
 SWEEP_EXCLUDE_FILES = {
     "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock",
-    # Docstring của script dùng version cũ làm ví dụ minh họa, không phải tham chiếu app.
     "bump-version.py",
 }
 
@@ -86,12 +82,6 @@ def update_file(path: Path, pattern: str, replacement: str, description: str) ->
     return True
 
 def update_package_lock(path: Path, new_ver: str) -> bool:
-    """Sửa version gốc của lockfile, KHÔNG đụng version của từng dependency.
-
-    package-lock.json chứa hàng nghìn dòng `"version"` của package con, nên chỉ
-    áp regex lên đúng 2 vị trí: đầu file (trước key "packages") và entry
-    packages[""] — vốn luôn phản chiếu version của package.json.
-    """
     if not path.exists():
         print(f"  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
         return False
@@ -104,11 +94,9 @@ def update_package_lock(path: Path, new_ver: str) -> bool:
 
     count = 0
 
-    # (a) version của package gốc ở đầu file
     head, n = re.subn(r'("version"\s*:\s*)"[^"]+"', rf'\g<1>"{new_ver}"', head)
     count += n
 
-    # (b) version trong packages[""]
     tail, n = re.subn(
         r'^(\s*"":\s*\{\s*\n\s*"name"\s*:\s*"[^"]*",\s*\n\s*"version"\s*:\s*)"[^"]+"',
         rf'\g<1>"{new_ver}"',
@@ -127,7 +115,6 @@ def update_package_lock(path: Path, new_ver: str) -> bool:
     return True
 
 def update_version_txt(path: Path, new_ver: str) -> bool:
-    """version.txt là thứ update checker đem ra so với APP_VERSION của app."""
     if not path.exists():
         print(f"  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
         return False
@@ -137,11 +124,6 @@ def update_version_txt(path: Path, new_ver: str) -> bool:
     return True
 
 def tracked_source_files() -> list[Path]:
-    """File source được git track (tự tôn trọng .gitignore, bỏ node_modules/Bot…).
-
-    Qua `git ls-files` thay vì os.walk để không đụng file build output hay thư
-    mục lạ. Fallback sang os.walk (prune các thư mục ồn ào) khi git không có.
-    """
     try:
         out = subprocess.run(
             ["git", "ls-files"],
@@ -163,11 +145,6 @@ def tracked_source_files() -> list[Path]:
     return files
 
 def sweep_old_version(old_ver: str, new_ver: str) -> int:
-    """Đổi mọi tham chiếu nguyên vẹn của version cũ còn sót trong source.
-
-    Khớp có biên số: "1.2.1" được đổi, nhưng "^1.2.18" hay "21.1.2" thì không
-    ((?<![\\d.]) … (?![\\d.])). Trả về số file đã sửa.
-    """
     boundary = re.compile(rf"(?<![\d.]){re.escape(old_ver)}(?![\d.])")
     changed = 0
     for path in tracked_source_files():
@@ -187,7 +164,6 @@ def sweep_old_version(old_ver: str, new_ver: str) -> int:
     return changed
 
 def verify_no_leftovers(old_ver: str, new_ver: str) -> list[Path]:
-    """Liệt kê file trong phạm vi quét vẫn còn version cũ (phải là rỗng)."""
     boundary = re.compile(rf"(?<![\d.]){re.escape(old_ver)}(?![\d.])")
     leftovers: list[Path] = []
     for path in tracked_source_files():
@@ -216,7 +192,6 @@ def bump(new_ver: str):
 
     changes = []
 
-    # 1. Frontend: app/package.json
     changes.append(update_file(
         ROOT_DIR / "app" / "package.json",
         r'("name":\s*"app",\s*\n\s*"private":\s*true,\s*\n\s*"version":\s*)"[^"]+"',
@@ -224,10 +199,8 @@ def bump(new_ver: str):
         "package.json"
     ))
 
-    # 2. Frontend lockfile: app/package-lock.json
     changes.append(update_package_lock(ROOT_DIR / "app" / "package-lock.json", new_ver))
 
-    # 3. Rust Shell: app/src-tauri/Cargo.toml
     changes.append(update_file(
         ROOT_DIR / "app" / "src-tauri" / "Cargo.toml",
         r'(\[package\][\s\S]*?version\s*=\s*)"[^"]+"',
@@ -242,7 +215,6 @@ def bump(new_ver: str):
         "Cargo.lock (app)"
     ))
 
-    # 4. Rust Shell: app/src-tauri/tauri.conf.json
     changes.append(update_file(
         ROOT_DIR / "app" / "src-tauri" / "tauri.conf.json",
         r'("version"\s*:\s*)"[^"]+"',
@@ -250,7 +222,6 @@ def bump(new_ver: str):
         "tauri.conf.json"
     ))
 
-    # 5. Core Python: scr/core.py
     changes.append(update_file(
         ROOT_DIR / "scr" / "core.py",
         r'(APP_VERSION\s*=\s*)"[^"]+"',
@@ -258,18 +229,15 @@ def bump(new_ver: str):
         "APP_VERSION"
     ))
 
-    # 6. Update checker: version.txt
     changes.append(update_version_txt(ROOT_DIR / "version.txt", new_ver))
 
-    # 7. Sidecar Marketplace: sidecar/services/marketplace.py
     changes.append(update_file(
-        ROOT_DIR / "sidecar" / "services" / "marketplace.py",
+        ROOT_DIR / "sidecar" / "services" / "marketplace" / "client.py",
         r'(USER_AGENT\s*=\s*"PhantomXLauncher/)[^ ]+',
         rf'\g<1>{new_ver}',
         "USER_AGENT"
     ))
 
-    # 8. Sidecar Modpack: sidecar/services/modpack.py (bản sao USER_AGENT)
     changes.append(update_file(
         ROOT_DIR / "sidecar" / "services" / "modpack.py",
         r'(USER_AGENT\s*=\s*"PhantomXLauncher/)[^ ]+',
@@ -277,7 +245,6 @@ def bump(new_ver: str):
         "USER_AGENT"
     ))
 
-    # 9. Sidecar Diagnostics: sidecar/services/diagnostics.py
     changes.append(update_file(
         ROOT_DIR / "sidecar" / "services" / "diagnostics.py",
         r'(getattr\(core,\s*"APP_VERSION",\s*)"[^"]+"',
@@ -285,7 +252,6 @@ def bump(new_ver: str):
         "app_version fallback"
     ))
 
-    # 10. Sidecar Changelog: sidecar/services/changelog.py
     changes.append(update_file(
         ROOT_DIR / "sidecar" / "services" / "changelog.py",
         r'(getattr\(core,\s*"APP_VERSION",\s*)"[^"]+"',
@@ -293,10 +259,6 @@ def bump(new_ver: str):
         "current_version fallback"
     ))
 
-    # 11. Quét tổng: mọi tham chiếu version cũ còn sót trong file source
-    # (fallback getattr trong discord_rpc.py, placeholder trong ConnectionGate.tsx,
-    # và bất kỳ chỗ tham chiếu mới nào thêm sau). Bỏ qua khi version cũ không
-    # xác định được hoặc trùng version mới (chạy lại trên cùng version).
     sweep_count = 0
     try:
         needs_sweep = old_ver != "Unknown" and parse_semver(old_ver) != parse_semver(new_ver)
@@ -308,7 +270,6 @@ def bump(new_ver: str):
         if sweep_count == 0:
             print("  Không còn sót chỗ nào.")
 
-    # 12. Verify: bắt buộc phải sạch, nếu không liệt kê ra để sửa tay
     leftovers = verify_no_leftovers(old_ver, new_ver) if old_ver not in ("Unknown", new_ver) else []
     if leftovers:
         print(f"\nVẫn còn {len(leftovers)} file chứa {old_ver} sau khi quét:")

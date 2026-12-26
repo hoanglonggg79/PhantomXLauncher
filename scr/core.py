@@ -1,4 +1,3 @@
-"""Compatibility interface for the sidecar and legacy launcher."""
 from __future__ import annotations
 
 import os
@@ -12,7 +11,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-if not __package__:  # Older scripts put scr/ rather than the project on sys.path.
+if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scr.downloads import ensure_version_json
@@ -53,8 +52,6 @@ class MinecraftManager(JavaManagerMixin, MinecraftMixin, LoaderMixin, ModMixin, 
         if MinecraftManager._session is None:
             s = requests.Session()
             s.headers.update({"User-Agent": f"{APP_NAME}/{APP_VERSION}"})
-            # Shared across worker threads (loader lists, Forge promos, Modrinth):
-            # the default pool of 10 is what produced "Connection pool is full".
             adapter = HTTPAdapter(
                 pool_connections=10,
                 pool_maxsize=20,

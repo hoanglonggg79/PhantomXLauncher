@@ -3,9 +3,8 @@ import { ImagePlus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Switch } from '@/components/ui/switch'
-import { defaults, hasCustomImage, saveCustomImage, useAppearance, wallpapers, type Mode } from '@/store/appearance'
+import { defaults, hasCustomImage, normalizeMode, saveCustomImage, useAppearance, useBackgroundPool } from '@/store/appearance'
 
-// Keep one resized copy in this WebView, independent of the original file path.
 async function resize(file: File) {
   const image = await createImageBitmap(file)
   try {
@@ -24,6 +23,8 @@ async function resize(file: File) {
 
 export function AppearanceSection() {
   const prefs = useAppearance()
+  const wallpapers = useBackgroundPool((s) => s.items)
+  const effectiveMode = normalizeMode(prefs.mode)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   async function browse(file: File) {
@@ -52,17 +53,17 @@ export function AppearanceSection() {
       <CardContent className="grid gap-4 text-xs">
         <div className="flex gap-2">
           <select aria-label="Hình nền" className="min-w-0 flex-1 rounded-lg border bg-black/25 px-3 text-ink [color-scheme:dark]"
-            value={prefs.mode === 'fixed' ? prefs.fixed : prefs.mode}
+            value={effectiveMode === 'fixed' ? `fixed:${prefs.fixed}` : effectiveMode}
             onChange={e => {
               const value = e.target.value
-              prefs.update(value.includes('/') ? { mode: 'fixed', fixed: value } : { mode: value as Mode })
+              if (value.startsWith('fixed:')) prefs.update({ mode: 'fixed', fixed: value.slice(6) })
+              else prefs.update({ mode: value as 'rotate' | 'custom' | 'off' })
             }}>
-            <option value="area">Theo khu vực</option>
-            <option value="random">Ngẫu nhiên khi mở launcher</option>
+            <option value="rotate">Xoay vòng theo thời gian</option>
             {hasCustomImage() && <option value="custom">Ảnh từ máy</option>}
             <option value="off">Tắt ảnh nền</option>
             {wallpapers.length > 0 && <optgroup label="Giữ một ảnh cố định">
-              {wallpapers.map(({ id }) => <option key={id} value={id}>{id}</option>)}
+              {wallpapers.map(({ id }) => <option key={id} value={`fixed:${id}`}>{id}</option>)}
             </optgroup>}
           </select>
           <Button asChild size="sm" variant="outline">
@@ -79,13 +80,15 @@ export function AppearanceSection() {
         </div>
         {error && <p role="alert" className="text-rose-300">{error}</p>}
         {([
-          ['brightness', 'Độ sáng ảnh', 20, 100], ['opacity', 'Độ đậm của bảng', 48, 95], ['blur', 'Độ mờ kính', 0, 24],
-        ] as const).map(([key, label, min, max]) => (
+          ['brightness', 'Độ sáng ảnh', 20, 100, '%'], ['opacity', 'Độ đậm của bảng', 48, 95, '%'], ['blur', 'Độ mờ kính', 0, 24, 'px'],
+          ['rotateIntervalSec', 'Thời gian chuyển ảnh', 5, 300, 's'],
+        ] as const).map(([key, label, min, max, unit]) => (
           <label key={key} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3">
             {label}
-            <input type="range" className="h-1.5 w-full accent-accent" min={min} max={max} value={prefs[key]}
-              disabled={key === 'blur' && prefs.economy} onChange={e => prefs.update({ [key]: +e.target.value })} />
-            <span className="text-right tabular-nums text-muted">{prefs[key]}{key === 'blur' ? 'px' : '%'}</span>
+            <input type="range" className="h-1.5 w-full accent-accent" min={min} max={max} step={unit === 's' ? 5 : 1} value={prefs[key]}
+              disabled={(key === 'blur' && prefs.economy) || (key === 'rotateIntervalSec' && effectiveMode !== 'rotate')}
+              onChange={e => prefs.update({ [key]: +e.target.value })} />
+            <span className="text-right tabular-nums text-muted">{prefs[key]}{unit}</span>
           </label>
         ))}
         {([

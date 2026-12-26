@@ -10,7 +10,7 @@ from loguru import logger
 DISCORD_CLIENT_ID = "1526783238406672475"
 GITHUB_RELEASES_URL = "https://github.com/hoanglonggg79/MinecraftLauncher/releases"
 DISCORD_INVITE_URL = "https://discord.gg/PECavu2q4w"
-MIN_UPDATE_INTERVAL = 15.0  # s
+MIN_UPDATE_INTERVAL = 15.0
 
 DEFAULT_BUTTONS = [
     {"label": "Get PhantomX", "url": GITHUB_RELEASES_URL},
@@ -27,7 +27,6 @@ LOADER_ASSETS = {
 
 
 def _app_version() -> str:
-    """Live APP_VERSION from core, so the presence never drifts from the build."""
     try:
         from sidecar.services.core_service import get_core
 
@@ -91,7 +90,6 @@ class DiscordRpcService:
         mc_version: Optional[str] = None,
         is_supporter: Optional[bool] = None,
     ) -> None:
-        """Enqueue a status change for non-blocking asynchronous dispatch."""
         if not self._enabled:
             return
         payload = {
@@ -103,7 +101,6 @@ class DiscordRpcService:
             "timestamp": time.time(),
         }
         try:
-            # Drain queue if backlog exists to prioritize newest state
             while not self._queue.empty():
                 try:
                     self._queue.get_nowait()
@@ -158,7 +155,6 @@ class DiscordRpcService:
                 "buttons": DEFAULT_BUTTONS,
             }
 
-        # Reset game timer when returning to launcher
         self._game_start_time = None
 
         if status == "marketplace":
@@ -170,7 +166,6 @@ class DiscordRpcService:
                 "buttons": DEFAULT_BUTTONS,
             }
 
-        # Default: idle
         return {
             "details": "Browsing Launcher",
             "state": f"v{_app_version()} • Idle",
@@ -193,7 +188,6 @@ class DiscordRpcService:
                 continue
 
             now = time.time()
-            # If same status and updated within rate limit window, throttle unless state changed
             state_changed = (
                 self._current_state is None
                 or self._current_state.get("status") != item.get("status")
@@ -205,7 +199,6 @@ class DiscordRpcService:
                 continue
 
             if not self._ensure_connection():
-                # Discord not open, wait a bit before attempting again
                 time.sleep(5.0)
                 continue
 
@@ -222,7 +215,6 @@ class DiscordRpcService:
                 time.sleep(3.0)
 
 
-# Singleton instance
 _service: Optional[DiscordRpcService] = None
 _lock = threading.Lock()
 

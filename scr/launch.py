@@ -74,8 +74,6 @@ class LaunchMixin:
     def pre_launch_cleanup(self, game_dir: str, cb_log=None):
         removed = 0
         base = Path(game_dir)
-        # World locks and temporary files may belong to Minecraft or mods.
-        # Limit automatic housekeeping to old crash reports.
         crash_dir = base / "crash-reports"
         if crash_dir.exists():
             crashes = sorted(

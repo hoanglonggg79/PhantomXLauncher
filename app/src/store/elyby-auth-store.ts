@@ -93,7 +93,6 @@ export const useElybyAuthStore = create<ElybyAuthState>((set, get) => ({
     try {
       await api.elybyLogout()
     } catch {
-      // Local session cleared on backend even if request fails mid-flight
     }
     set({
       profile: null,

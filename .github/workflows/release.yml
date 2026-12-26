@@ -1,7 +1,5 @@
 name: Build PhantomX (Windows)
 
-# Tải bản portable trong Actions → Artifacts, giải nén rồi chạy PhantomX.exe.
-
 on:
   push:
     branches: ["**"]
@@ -24,7 +22,6 @@ jobs:
   build-windows:
     name: Build PhantomX (Windows)
     runs-on: windows-latest
-    # Nuitka standalone + Tauri trên runner 2 core mất khá lâu; 90 phút là mức an toàn.
     timeout-minutes: 90
 
     steps:
@@ -50,13 +47,11 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
-      # Cache target/ của Cargo — đây là bước tiết kiệm thời gian lớn nhất cho Tauri.
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri -> target
 
-      # Nuitka tự tải MinGW/ccache ở lần chạy đầu; cache lại để các lượt sau nhanh hơn.
       - name: Cache Nuitka
         uses: actions/cache@v4
         with:
@@ -73,25 +68,21 @@ jobs:
           else
             VERSION="$(sed -n 's/.*APP_VERSION *= *"\([^"]*\)".*/\1/p' scr/core.py | head -1)"
           fi
-          # Chỉ giữ ký tự an toàn cho tên artifact.
           VERSION="$(printf '%s' "$VERSION" | tr -cd '0-9A-Za-z._-')"
           if [ -z "$VERSION" ]; then
             echo "::error::Không xác định được phiên bản (tag không hợp lệ và không đọc được APP_VERSION)."
             exit 1
           fi
-          # Nuitka bắt buộc --windows-file-version có đủ 4 phần (a.b.c.d).
           VERSION4="$(printf '%s' "$VERSION" | awk -F. '{printf "%d.%d.%d.%d", $1+0, $2+0, $3+0, $4+0}')"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "version4=$VERSION4" >> "$GITHUB_OUTPUT"
           echo "Building version: $VERSION (Nuitka: $VERSION4)"
 
-      # Chỉ đồng bộ phiên bản trong thư mục build của runner.
       - name: Sync app version from tag
         if: github.ref_type == 'tag'
         shell: bash
         run: python bump-version.py "${{ steps.version.outputs.version }}"
 
-      # Chốt chặn: build sẽ dừng ngay nếu version chưa thực sự đồng bộ.
       - name: Verify version sync
         if: github.ref_type == 'tag'
         shell: bash
@@ -115,7 +106,6 @@ jobs:
       - name: Run launcher regression tests
         run: python -m unittest discover -s tests
 
-      # --assume-yes-for-downloads vì runner không có ai bấm "Yes" giúp Nuitka.
       - name: Build sidecar (Nuitka standalone)
         shell: bash
         run: |
@@ -156,16 +146,12 @@ jobs:
           npm ci
           npm run tauri build -- --no-bundle
 
-      # Layout bản portable mà app/src-tauri/src/sidecar.rs mong đợi:
-      #   PhantomX.exe
-      #   binaries/sidecar/main.exe  (+ toàn bộ file runtime của Nuitka)
       - name: Assemble portable layout
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p staging/binaries/sidecar
 
-          # Tauri 2 đặt tên file .exe thô theo tên package trong Cargo.toml ("app").
           EXE=""
           for candidate in \
             app/src-tauri/target/release/PhantomX.exe \
@@ -184,10 +170,13 @@ jobs:
           test -f dist_sidecar/main.dist/main.exe
           cp -r dist_sidecar/main.dist/. staging/binaries/sidecar/
 
+          if [ -d backgrounds ]; then
+            cp -r backgrounds staging/backgrounds
+          fi
+
           echo "--- Nội dung gói portable ---"
           find staging -maxdepth 2 | head -40
 
-      # upload-artifact tự nén thư mục staging thành một file ZIP.
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:

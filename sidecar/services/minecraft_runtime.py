@@ -25,10 +25,6 @@ def _pick_jar_asset(release: dict) -> str | None:
 
 
 def ensure_authlib_injector() -> Path:
-    """
-    Ensure authlib-injector.jar exists under the runtimes directory.
-    Downloads the latest release from GitHub if missing.
-    """
     target = authlib_injector_path()
     if target.is_file() and target.stat().st_size >= 1024:
         return target.resolve()
@@ -71,7 +67,6 @@ def ensure_authlib_injector() -> Path:
 
 def build_authlib_jvm_arg(jar_path: Path | None = None) -> str:
     path = (jar_path or ensure_authlib_injector()).resolve()
-    # Windows paths: forward slashes are fine in -javaagent
     normalized = str(path).replace("\\", "/")
     return f"-javaagent:{normalized}={AUTHLIB_INJECTOR_URL}"
 

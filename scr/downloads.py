@@ -17,25 +17,16 @@ from loguru import logger
 
 from sidecar.utils.file_ops import safe_write_text
 
-MCL_DOWNLOAD_WORKERS = 8      # was up to 32 concurrent TLS connections
-MCL_DOWNLOAD_RETRIES = 4      # attempts per single file
-MCL_DOWNLOAD_TIMEOUT = 30     # seconds, per request (stock passes none at all)
-MCL_CONNECT_TIMEOUT = 10      # seconds to establish the TCP/TLS connection
-INSTALL_ATTEMPTS = 3          # whole-install retries in install_vanilla()
+MCL_DOWNLOAD_WORKERS = 8
+MCL_DOWNLOAD_RETRIES = 4
+MCL_DOWNLOAD_TIMEOUT = 30
+MCL_CONNECT_TIMEOUT = 10
+INSTALL_ATTEMPTS = 3
 
-# mcll shares ONE `requests.session()` between all download workers
-# (`install.py` creates it, then fans out over ThreadPoolExecutor). requests'
-# default adapter caps the pool at 10 connections per host, so 8 workers plus the
-# extra socket a redirect keeps open overflow it and urllib3 starts logging
-# "Connection pool is full, discarding connection: piston-data.mojang.com".
-# We cannot resize mcll's session from the outside, so every download goes
-# through a thread-local session of our own with a pool big enough for the
-# worker count — which also gives us keep-alive (no TLS handshake per file).
 _download_session_local = threading.local()
 
 
 def _download_session() -> requests.Session:
-    """Thread-local download session: keep-alive + a pool sized for the workers."""
     session = getattr(_download_session_local, "session", None)
     if session is not None:
         return session
@@ -56,23 +47,6 @@ def _download_session() -> requests.Session:
     _download_session_local.session = session
     return session
 
-# ── Mojang version manifest sources ──────────────────────────────────────────
-#
-# mcll hard-codes the legacy `launchermeta.mojang.com` host. Mojang migrated it
-# to `piston-meta.mojang.com`, and a number of ISPs / antivirus products block
-# the legacy host outright. Worse, the manifest request is issued *inline* by
-# `mcll.install.install_minecraft_version()` as a bare `requests.get()` with no
-# timeout, so it is NOT covered by the `download_file` patches below: on a
-# blocked network it hangs for the OS TCP timeout (~21s on Windows) on every one
-# of the INSTALL_ATTEMPTS retries and then surfaces an opaque
-# "Failed to install Minecraft X".
-#
-# Two mitigations, in order of strength:
-#   1. `ensure_version_json()` pre-seeds <game_dir>/versions/<v>/<v>.json, which
-#      makes mcll skip the manifest request entirely (`install_minecraft_version`
-#      short-circuits to `do_version_install` when that file exists).
-#   2. Every remaining manifest URL is rewritten onto the source chain below, so
-#      a blocked host falls through to a mirror instead of hanging.
 MOJANG_MANIFEST_SOURCES = [
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
     "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json",
@@ -81,11 +55,8 @@ MOJANG_MANIFEST_SOURCES = [
 MANIFEST_PATH_SUFFIX = "/mc/game/version_manifest_v2.json"
 LEGACY_MANIFEST_HOST = "launchermeta.mojang.com"
 CURRENT_MANIFEST_HOST = "piston-meta.mojang.com"
-MANIFEST_ATTEMPTS = 2         # per source — keep total worst case bounded
+MANIFEST_ATTEMPTS = 2
 
-# Optional CDN override for networks that cannot reach Mojang's asset/library
-# hosts. Set PHANTOMX_ASSET_MIRROR=https://bmclapi2.bangbang93.com to serve
-# assets from <mirror>/assets/<hash> and libraries from <mirror>/maven/<path>.
 ASSET_MIRROR = os.environ.get("PHANTOMX_ASSET_MIRROR", "").strip().rstrip("/")
 
 MOJANG_UNREACHABLE_HINT = (
@@ -101,7 +72,6 @@ def _is_manifest_url(url: str) -> bool:
 
 
 def _manifest_source_chain(url: str) -> list:
-    """Rewrite a manifest URL onto the preferred-source chain, legacy host last."""
     if not _is_manifest_url(url):
         if LEGACY_MANIFEST_HOST in url:
             return [url.replace(LEGACY_MANIFEST_HOST, CURRENT_MANIFEST_HOST), url]
@@ -109,19 +79,11 @@ def _manifest_source_chain(url: str) -> list:
     ordered = list(MOJANG_MANIFEST_SOURCES)
     if url in ordered and LEGACY_MANIFEST_HOST not in url:
         ordered.remove(url)
-        # mcll always asks for the legacy host; do not let that put it first.
         ordered.insert(0, url)
     return ordered
 
 
 def _get_with_source_chain(url: str, attempts: int = MANIFEST_ATTEMPTS):
-    """
-    GET `url`, falling through the alternative sources when it cannot be reached.
-
-    Always passes an explicit connect/read timeout — the whole point being that
-    mcll's own manifest request does not, and would otherwise hang for the OS
-    TCP timeout on every retry.
-    """
     last_error: Optional[BaseException] = None
     for source in _manifest_source_chain(url):
         for attempt in range(1, attempts + 1):
@@ -148,7 +110,6 @@ def _get_with_source_chain(url: str, attempts: int = MANIFEST_ATTEMPTS):
 
 
 def _fetch_manifest() -> Optional[dict]:
-    """Version manifest from the first reachable source, or None."""
     try:
         return _get_with_source_chain(MOJANG_MANIFEST_SOURCES[0]).json()
     except requests.RequestException as exc:
@@ -157,7 +118,6 @@ def _fetch_manifest() -> Optional[dict]:
 
 
 def _apply_asset_mirror(data: dict) -> dict:
-    """Point every asset/library URL at ASSET_MIRROR, if one is configured."""
     if not ASSET_MIRROR:
         return data
     try:
@@ -174,16 +134,6 @@ def _apply_asset_mirror(data: dict) -> dict:
 
 
 def ensure_version_json(version_id: str, game_dir: str, _depth: int = 0) -> Optional[Path]:
-    """
-    Make sure <game_dir>/versions/<version_id>/<version_id>.json exists.
-
-    This is the fix for "cannot install instance" on networks that block Mojang's
-    manifest host: `mcll.install.install_minecraft_version()` only hits the
-    network for the manifest when this file is missing, so seeding it here means
-    the install never depends on that request — and when it is missing we fetch
-    it through `_get_with_source_chain()` (timeout + mirror fallback) instead of
-    mcll's bare `requests.get()`.
-    """
     target = Path(game_dir) / "versions" / version_id / f"{version_id}.json"
 
     if target.is_file():
@@ -223,8 +173,6 @@ def ensure_version_json(version_id: str, game_dir: str, _depth: int = 0) -> Opti
         logger.error(f"Could not download a valid version JSON for {version_id}")
         return None
 
-    # A version that inherits from another (Forge-style) needs its parent on disk
-    # too, otherwise mcll recurses into — and dies on — the manifest request.
     parent = data.get("inheritsFrom")
     if parent and _depth < 4:
         ensure_version_json(str(parent), game_dir, _depth + 1)
@@ -249,17 +197,6 @@ def _resilient_download_file(
     minecraft_directory=None,
     overwrite: bool = False,
 ) -> bool:
-    """
-    Drop-in replacement for `minecraft_launcher_lib._helper.download_file` that
-    adds an explicit timeout and per-file retry with backoff.
-
-    Behaviour mirrors the original otherwise: returns False when the file is
-    already valid; raises on a non-200 response, checksum mismatch, or when
-    every attempt fails (so the caller can retry the phase). Never return
-    False for a failed download: nothing re-checks a silently skipped file
-    later, and a missing asset object crashes the game at launch with
-    NoSuchFileException (e.g. assets/objects/... on 1.21.4).
-    """
     import lzma
     from minecraft_launcher_lib._helper import (
         check_path_inside_minecraft_directory,
@@ -274,7 +211,6 @@ def _resilient_download_file(
     if minecraft_directory is not None:
         check_path_inside_minecraft_directory(minecraft_directory, path)
 
-    # Already present and valid → nothing to do (matches stock behaviour).
     if os.path.isfile(path) and not overwrite:
         if sha1 is None and os.path.getsize(path) > 0:
             return False
@@ -294,9 +230,6 @@ def _resilient_download_file(
     for attempt in range(1, MCL_DOWNLOAD_RETRIES + 1):
         tmp = None
         try:
-            # Deliberately ignore the `session` mcll passes in: it is one shared
-            # session with the default 10-connection pool, used by 8 threads at
-            # once (see `_download_session()` for why that logs "pool is full").
             getter = _download_session().get
             with getter(
                 url,
@@ -305,11 +238,6 @@ def _resilient_download_file(
                 timeout=(MCL_CONNECT_TIMEOUT, MCL_DOWNLOAD_TIMEOUT),
             ) as response:
                 if response.status_code != 200:
-                    # A skipped file is worse than a failed install: nothing
-                    # re-checks missing files later, so the game would crash
-                    # at launch (NoSuchFileException on an assets/objects/...).
-                    # Raise so the retry loop — and install-level retries —
-                    # get a chance to recover.
                     raise requests.HTTPError(f"HTTP {response.status_code} for {url}")
                 with tempfile.NamedTemporaryFile(dir=parent, delete=False) as fh:
                     tmp = Path(fh.name)
@@ -344,11 +272,6 @@ def _resilient_download_file(
 
 
 def _apply_mcll_resilience() -> None:
-    """
-    Patch minecraft-launcher-lib so its installers inherit our timeout/retry and
-    a bounded worker count. Applied once, and never fatal: if the library layout
-    changes, we log a warning and fall back to stock behaviour.
-    """
     global _mcll_resilience_applied
     if _mcll_resilience_applied:
         return
@@ -356,7 +279,6 @@ def _apply_mcll_resilience() -> None:
     try:
         import importlib
 
-        # 1. Replace the download primitive wherever it was imported.
         try:
             import minecraft_launcher_lib._helper as _helper_mod
 
@@ -373,10 +295,6 @@ def _apply_mcll_resilience() -> None:
             if hasattr(module, "download_file"):
                 module.download_file = _resilient_download_file
 
-        # 2. Route every manifest / version-JSON request through the source chain
-        #    so it inherits a real timeout and the mirror fallbacks. `utils` and
-        #    `_helper` bind `get_requests_response_cache` by name at import time,
-        #    so both modules must be re-bound for the patch to take effect.
         try:
             import minecraft_launcher_lib._helper as _cache_helper_mod
 
@@ -404,9 +322,6 @@ def _apply_mcll_resilience() -> None:
         except ImportError as exc:
             logger.debug(f"mcll manifest cache patch skipped: {exc}")
 
-        # 3. Cap the fan-out of the two parallel phases. install_minecraft_version
-        #    does not expose max_workers, so we wrap the callees it resolves at
-        #    call time.
         install_mod = importlib.import_module("minecraft_launcher_lib.install")
 
         original_libraries = install_mod.install_libraries

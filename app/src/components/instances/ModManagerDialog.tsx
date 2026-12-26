@@ -63,7 +63,6 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
           : 'border-white/5 bg-slate-950/40 opacity-60 hover:opacity-80'
       )}
     >
-      {/* Toggle Switch */}
       <button
         type="button"
         role="switch"
@@ -85,7 +84,6 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
         />
       </button>
 
-      {/* Mod Info */}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-ink" title={mod.display_name}>
           {mod.display_name}
@@ -95,7 +93,6 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
         </p>
       </div>
 
-      {/* Status Badge */}
       <Badge
         variant={mod.enabled ? 'accent' : 'muted'}
         className="shrink-0 text-[10px] px-1.5 py-0.5"
@@ -103,7 +100,6 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
         {mod.enabled ? 'Enabled' : 'Disabled'}
       </Badge>
 
-      {/* Delete */}
       <div className="shrink-0 flex items-center gap-1">
         {confirmDelete ? (
           <>
@@ -292,7 +288,6 @@ export function ModManagerDialog() {
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        {/* Header */}
         <DialogHeader className="px-5 pt-5 pb-3 border-b border-white/5 flex-none">
           <DialogTitle className="flex items-center gap-2 text-base">
             <Package className="size-4 text-accent shrink-0" />
@@ -311,9 +306,7 @@ export function ModManagerDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        {/* Toolbar */}
         <div className="px-5 py-3 flex items-center gap-2 flex-none border-b border-white/5">
-          {/* Search */}
           <div className="relative flex-1 max-w-xs">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted pointer-events-none" />
             <Input
@@ -325,7 +318,6 @@ export function ModManagerDialog() {
             />
           </div>
 
-          {/* Filter Tabs */}
           <div className="flex items-center gap-0.5 rounded-lg border border-white/8 bg-slate-950/60 p-0.5">
             {TABS.map((tab) => (
               <button
@@ -355,7 +347,6 @@ export function ModManagerDialog() {
           </div>
 
           <div className="flex items-center gap-1.5 ml-auto">
-            {/* Open Folder */}
             <Button
               variant="outline"
               size="sm"
@@ -366,7 +357,6 @@ export function ModManagerDialog() {
               Mở Thư Mục Mods
             </Button>
 
-            {/* Add Mod */}
             <Button
               variant="play"
               size="sm"
@@ -393,9 +383,7 @@ export function ModManagerDialog() {
           </div>
         </div>
 
-        {/* Mod List */}
         <div className="flex-1 overflow-y-auto px-5 py-3 min-h-0">
-          {/* Drag & Drop Overlay */}
           <AnimatePresence>
             {dragging && (
               <motion.div
@@ -448,7 +436,6 @@ export function ModManagerDialog() {
           )}
         </div>
 
-        {/* Footer */}
         <div className="px-5 py-3 border-t border-white/5 flex-none flex items-center justify-between">
           <p className="text-xs text-muted">
             {enabledCount} enabled · {disabledCount} disabled

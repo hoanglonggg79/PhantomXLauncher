@@ -73,14 +73,12 @@ def java_status(mc_version: str = Query(default="", description="Optional MC ver
     from sidecar.core_bridge import check_java
     from sidecar.services.java import scan_java_installations
 
-    # Build the version-mapping table (always included so the UI can display it)
     version_matrix = dict(JAVA_VERSION_MATRIX)
 
     required: Optional[int] = None
     if mc_version:
         required = required_java_for_mc(mc_version)
 
-    # Count installed runtimes so the UI can show a "Manage" badge
     installs_count = len(scan_java_installations())
 
     return {

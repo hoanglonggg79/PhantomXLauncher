@@ -26,7 +26,6 @@ _EMOJI = regex.compile(
 
 
 def plain_log(message: str) -> str:
-    """Strip emoji from third-party output without changing the game's log files."""
     return message if message.isascii() else _EMOJI.sub('', message)
 
 
@@ -35,7 +34,6 @@ def _clean_record(record: dict) -> None:
 
 
 def get_base_dir() -> Path:
-    """Compatibility wrapper for callers using the shared storage root."""
     from sidecar.utils.path_resolver import get_base_dir as resolve
 
     return resolve()
@@ -52,10 +50,6 @@ def get_log_file() -> Path:
 
 
 class _InterceptHandler(logging.Handler):
-    """
-    Forward stdlib logging records into loguru. Without this, uvicorn runs with
-    log_config=None and no handlers, so unhandled ASGI exceptions vanish.
-    """
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -83,10 +77,6 @@ def intercept_stdlib_logging() -> None:
 
 
 def configure_logging() -> Path:
-    """
-    Route loguru to the storage-root log file plus stderr. NEVER stdout: stdout is
-    reserved for the PHANTOMX_READY handshake.
-    """
     try:
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, OSError, ValueError) as exc:

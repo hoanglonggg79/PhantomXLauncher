@@ -16,7 +16,7 @@ from sidecar.services.mods import (
 
 router = APIRouter(tags=["mods"])
 
-MAX_MOD_SIZE_BYTES = 500 * 1024 * 1024  # 500 MB hard cap
+MAX_MOD_SIZE_BYTES = 500 * 1024 * 1024
 
 
 def _fail(e: ModError) -> HTTPException:
@@ -24,15 +24,11 @@ def _fail(e: ModError) -> HTTPException:
     return HTTPException(status_code=status, detail=str(e))
 
 
-# ── Request models ──────────────────────────────────────────────────────────
-
 
 class ToggleModRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=200)
     enabled: bool
 
-
-# ── Routes ──────────────────────────────────────────────────────────────────
 
 
 @router.get("/{name}/mods")

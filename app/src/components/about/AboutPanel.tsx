@@ -86,7 +86,6 @@ export function AboutPanel() {
           </CardContent>
         </Card>
 
-        {/* Community & Social Links */}
         <Card>
           <CardHeader>
             <CardTitle>Cộng đồng & Liên kết</CardTitle>

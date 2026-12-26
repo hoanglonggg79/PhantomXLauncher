@@ -1,13 +1,3 @@
-/**
- * Supporter Badge Store (Sprint 3A++)
- *
- * Zustand store riêng biệt để quản lý toàn bộ state liên quan đến
- * Supporter Badge System. Tách khỏi app-store.ts để giữ code gọn gàng.
- *
- * Theme được persist qua document.documentElement.dataset.theme —
- * không cần rebuild Tailwind, CSS vars override tức thì.
- */
-
 import { create } from 'zustand'
 
 import { api, describeError } from '@/lib/api'
@@ -16,25 +6,15 @@ import type { SupporterStatus } from '@/lib/types'
 export type SupporterTheme = 'default' | 'cyberpunk' | 'synthwave'
 
 interface SupporterState {
-  /** Trạng thái supporter hiện tại (null = chưa load) */
   status: SupporterStatus | null
-  /** Đang gọi API */
   isLoading: boolean
-  /** Lỗi verify cuối cùng */
   verifyError: string | null
-  /** Theme đang chọn */
   selectedTheme: SupporterTheme
 
-  // ── Actions ──────────────────────────────────────────────────────────────
-  /** Gọi GET /api/supporter/status — dùng khi app startup để restore badge */
   loadStatus: () => Promise<void>
-  /** Verify token từ user input — POST /api/supporter/verify */
   verifyToken: (token: string) => Promise<boolean>
-  /** Xóa badge khỏi config.json cục bộ (không cần internet) */
   revoke: () => Promise<void>
-  /** Đổi theme và apply ngay vào document.documentElement */
   setTheme: (theme: SupporterTheme) => void
-  /** Reset lỗi verify */
   clearVerifyError: () => void
 }
 
@@ -59,7 +39,6 @@ export const useSupporterStore = create<SupporterState>((set) => ({
       set({ status, selectedTheme: theme })
       applyTheme(theme)
     } catch {
-      // Silent fail — không làm gián đoạn startup nếu supporter endpoint lỗi
       set({ status: { active: false }, selectedTheme: 'default' })
       applyTheme('default')
     }
@@ -75,7 +54,6 @@ export const useSupporterStore = create<SupporterState>((set) => ({
           : await api.verifySupporter(trimmed)
 
       if (result.valid) {
-        // Refresh status từ config.json sau khi persist thành công
         const status = await api.getSupporterStatus()
         const theme = (status.active && status.theme) ? status.theme : 'default'
         set({ status, selectedTheme: theme, isLoading: false, verifyError: null })
@@ -100,7 +78,6 @@ export const useSupporterStore = create<SupporterState>((set) => ({
     try {
       await api.revokeSupporter()
     } catch {
-      // Best-effort
     }
     set({
       status: { active: false },

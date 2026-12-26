@@ -1,22 +1,24 @@
-import { useEffect, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, type CSSProperties } from 'react'
+import { Loader2 } from 'lucide-react'
 
-import { AboutPanel } from '@/components/about/AboutPanel'
 import { ConnectionGate } from '@/components/ConnectionGate'
 import { TaskConsole } from '@/components/console/TaskConsole'
 import { ReportBugDialog } from '@/components/feedback/ReportBugDialog'
 import { CreateInstanceDialog } from '@/components/instances/CreateInstanceDialog'
 import { InstanceGrid } from '@/components/instances/InstanceGrid'
-import { RepairDialog } from '@/components/instances/RepairDialog'
 import { DynamicBackground } from '@/components/layout/DynamicBackground'
 import { Header } from '@/components/layout/Header'
 import { Sidebar } from '@/components/layout/Sidebar'
-import { MarketplaceView } from '@/components/marketplace/MarketplaceView'
 import { NoticeToast } from '@/components/NoticeToast'
-import { SettingsPanel } from '@/components/settings/SettingsPanel'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { UpdateDialog } from '@/components/update/UpdateDialog'
 import { useAppStore } from '@/store/app-store'
 import { useAppearance } from '@/store/appearance'
+
+const MarketplaceView = lazy(() => import('@/components/marketplace/MarketplaceView').then(m => ({ default: m.MarketplaceView })))
+const SettingsPanel = lazy(() => import('@/components/settings/SettingsPanel').then(m => ({ default: m.SettingsPanel })))
+const AboutPanel = lazy(() => import('@/components/about/AboutPanel').then(m => ({ default: m.AboutPanel })))
+const RepairDialog = lazy(() => import('@/components/instances/RepairDialog').then(m => ({ default: m.RepairDialog })))
 
 export default function App() {
   const connection = useAppStore((s) => s.connection)
@@ -40,7 +42,7 @@ export default function App() {
           '--glass-filter': reduce || !blur ? 'none' : `blur(${blur}px)`,
         } as CSSProperties}
       >
-        <DynamicBackground screen={screen} reduce={reduce} />
+        <DynamicBackground reduce={reduce} />
         {connection === 'ready' ? <Workspace /> : <ConnectionGate />}
         <NoticeToast />
       </div>
@@ -51,19 +53,22 @@ export default function App() {
 function Workspace() {
   const screen = useAppStore((s) => s.screen)
   const hasInstances = useAppStore((s) => s.instances.length > 0)
+  const repairOpen = useAppStore((s) => s.repairDialogOpen)
   return (
     <>
       <Sidebar />
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <Header actions={screen === 'instances' && hasInstances ? <CreateInstanceDialog /> : null} />
-        {screen === 'instances' && <InstanceGrid />}
-        {screen === 'marketplace' && <MarketplaceView />}
-        {screen === 'settings' && <SettingsPanel />}
-        {screen === 'about' && <AboutPanel />}
+        <Suspense fallback={<Loader2 className="m-auto size-6 animate-spin" role="status" aria-label="Đang tải" />}>
+          {screen === 'instances' && <InstanceGrid />}
+          {screen === 'marketplace' && <MarketplaceView />}
+          {screen === 'settings' && <SettingsPanel />}
+          {screen === 'about' && <AboutPanel />}
+        </Suspense>
         <TaskConsole />
       </main>
       <ReportBugDialog />
-      <RepairDialog />
+      {repairOpen && <Suspense fallback={null}><RepairDialog /></Suspense>}
       <UpdateDialog />
     </>
   )

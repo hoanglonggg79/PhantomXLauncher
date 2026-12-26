@@ -16,7 +16,7 @@ class BugReportPayload(BaseModel):
     steps: str = Field(default="", max_length=4000)
     include_specs: bool = Field(default=False)
     include_log: bool = Field(default=True)
-    website: str = Field(default="")  # Honeypot
+    website: str = Field(default="")
 
 
 @router.get("/diagnostics")
@@ -59,8 +59,6 @@ def report_bug(payload: BugReportPayload) -> Dict[str, Any]:
             detail=f"Lỗi khi gửi báo cáo: {e}",
         )
 
-
-# ── Discord Rich Presence & Theme Audio ──────────────────────────────────────
 
 
 class DiscordRpcPayload(BaseModel):
@@ -128,7 +126,6 @@ def stream_theme_audio():
 
     target = theme_audio.get_theme_file_path()
     if not target.exists():
-        # Trigger download in background if missing
         theme_audio.ensure_theme_audio()
         if not target.exists():
             raise HTTPException(

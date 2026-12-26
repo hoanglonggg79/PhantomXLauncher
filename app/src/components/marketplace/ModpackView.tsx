@@ -39,7 +39,6 @@ export function ModpackView() {
     }
     const success = await uploadModpack(file)
     if (success) {
-      // Pre-populate instance name from detected manifest name or fallback to filename
       const uploaded = useAppStore.getState().modpackUploadedFile
       const rawName = uploaded?.detected_name || file.name.replace(/\.(zip|mrpack)$/i, '')
       const sanitized = rawName.replace(/[^a-zA-Z0-9 ._-]/g, '').trim()
@@ -86,7 +85,6 @@ export function ModpackView() {
       return
     }
 
-    // Name regex matching backend NAME_PATTERN (^[a-zA-Z0-9 ._-]{1,64}$)
     if (!/^[a-zA-Z0-9 ._-]{1,64}$/.test(clean) || clean === '.' || clean === '..') {
       setNameError('Tên instance chỉ được dùng chữ, số, dấu cách, chấm, gạch ngang, gạch dưới (1-64 ký tự).')
       return
@@ -122,7 +120,6 @@ export function ModpackView() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Header Info */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <FolderDown className="size-6 text-accent" />
@@ -134,9 +131,7 @@ export function ModpackView() {
         </p>
       </div>
 
-      {/* Main Container */}
       {!modpackUploadedFile ? (
-        /* Dropzone Card */
         <Card
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -210,7 +205,6 @@ export function ModpackView() {
           </div>
         </Card>
       ) : (
-        /* Preview & Configuration Card */
         <Card className="border-border/80 bg-surface/80 shadow-md">
           <CardHeader className="pb-4">
             <div className="flex items-start justify-between gap-4">
@@ -248,7 +242,6 @@ export function ModpackView() {
           </CardHeader>
 
           <CardContent className="space-y-5">
-            {/* Metadata Badges Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-lg border border-border/50 bg-surface-muted/40">
               <div className="space-y-0.5">
                 <span className="text-[10px] uppercase font-semibold text-muted tracking-wider">
@@ -283,7 +276,6 @@ export function ModpackView() {
               </div>
             </div>
 
-            {/* Instance Name Input */}
             <div className="space-y-2">
               <label htmlFor="modpack-instance-name" className="text-xs font-medium text-ink flex items-center justify-between">
                 <span>Tên Instance mới trong Launcher:</span>
@@ -306,7 +298,6 @@ export function ModpackView() {
               )}
             </div>
 
-            {/* Workflow steps reminder */}
             <div className="rounded-lg border border-border/40 bg-surface/40 p-3 space-y-1.5 text-[11px] text-muted">
               <p className="font-semibold text-ink flex items-center gap-1.5">
                 <Sparkles className="size-3.5 text-accent" /> Quy trình tự động khi bạn bấm Cài đặt:
@@ -319,7 +310,6 @@ export function ModpackView() {
               </ol>
             </div>
 
-            {/* Actions */}
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <Button
                 variant="outline"

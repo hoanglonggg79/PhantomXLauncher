@@ -29,7 +29,6 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
 
 
 def get_core():
-    """Import the bridge once; the sidecar entry point owns logging."""
     global _core
     if _core is None:
         with _lock:
@@ -45,7 +44,6 @@ def get_core():
 
 
 def get_manager():
-    """Shared MinecraftManager. Per-call game_dir arguments keep it stateless enough."""
     global _manager
     if _manager is None:
         core = get_core()
@@ -56,12 +54,10 @@ def get_manager():
 
 
 def load_settings() -> Dict[str, Any]:
-    """config.json merged over defaults. Unknown keys from the legacy app are kept."""
     return {**DEFAULT_SETTINGS, **load_config_raw()}
 
 
 def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
-    """Merge a partial update into config.json without dropping legacy keys."""
     with edit_config() as current:
         current.update({k: v for k, v in patch.items() if v is not None})
     logger.info(f"Settings saved: {sorted(patch.keys())}")
@@ -72,11 +68,6 @@ def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def load_config_raw() -> Dict[str, Any]:
-    """
-    Read config.json as-is (no defaults merged).
-    Only a missing file represents a new installation.
-    Used by modules (e.g., supporter badge) that need raw config access.
-    """
     core = get_core()
     try:
         data = json.loads(core.CONFIG_FILE.read_text(encoding='utf-8'))
@@ -90,12 +81,11 @@ def load_config_raw() -> Dict[str, Any]:
 
 
 class ConfigError(RuntimeError):
-    """The existing config could not be read or safely replaced."""
+    pass
 
 
 @contextmanager
 def edit_config():
-    """Serialize read/modify/write across settings and supporter endpoints."""
     with _config_lock:
         data = load_config_raw()
         yield data
