@@ -25,7 +25,7 @@ except ImportError:
 APP_NAME    = "PhantomX"
 APP_AUTHOR  = "PhantomXTeam"
 KEYRING_SVC = "PhantomXLauncher"
-WATERMARK   = "Phát triển bởi HoangLong ❤️ 🇻🇳"
+WATERMARK   = "Phát triển bởi HoangLong"
 
 if getattr(sys, "frozen", False):
     _APP_BASE = Path(sys.executable).parent

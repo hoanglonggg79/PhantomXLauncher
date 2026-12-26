@@ -63,7 +63,7 @@ def check_java(java_path: str = "") -> dict:
                 if installs:
                     best = max(installs, key=lambda i: i.get("major") or 0)
                     path, major = best["path"], best["major"]
-                    ok, message = True, f"✅ Java {major} — {path}"
+                    ok, message = True, f"Java {major} — {path}"
             except OSError as exc:
                 logger.warning(f'Cannot scan Java installations: {exc}')
 

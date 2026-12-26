@@ -129,21 +129,21 @@ class JavaManagerMixin:
                     return False, f'Không đọc được config.json: {e}'
 
         if jp:
-            if Path(jp).exists():
+            if Path(jp).is_file():
                 v = self.java_version(jp)
                 if v is None:
                     return False, f'Không xác định được phiên bản Java ({jp})'
-                return True, f"✅ Java {v} (Tùy chỉnh) "
+                return True, f"Java {v} (Tùy chỉnh)"
             else:
                 logger.warning(f"Customized Java path not found: {jp}. Falling back to system Java.")
 
         jp = self.find_java()
         if not jp:
-            return False, "❌ Không tìm thấy Java — Hãy cài đặt Java trong setting"
+            return False, "Không tìm thấy Java — Hãy cài đặt Java trong setting"
         v = self.java_version(jp)
         if v is None:
-            return False, f"⚠️  Có Java nhưng phiên bản không thể xác định được ({jp})"
-        return True, f"✅ Java {v} — {jp}"
+            return False, f"Có Java nhưng phiên bản không thể xác định được ({jp})"
+        return True, f"Java {v} — {jp}"
 
     def get_available_java_runtimes(self) -> list:
         try:
@@ -160,17 +160,17 @@ class JavaManagerMixin:
         pkg = self.OPENJDK_WINGET_PACKAGES.get(java_version)
         if not pkg:
             if cb_log:
-                cb_log(f"❌ Không hỗ trợ cài đặt Java {java_version} qua Winget.")
+                cb_log(f"Không hỗ trợ cài đặt Java {java_version} qua Winget.")
             return None
 
         if platform.system() != "Windows":
             if cb_log:
-                cb_log("⚠️ Winget chỉ khả dụng trên Windows. Đang thử tải Mojang runtime...")
+                cb_log("Winget chỉ khả dụng trên Windows. Đang thử tải Mojang runtime...")
             return self.install_java_runtime_mojang(java_version, cb_log=cb_log)
 
         if cb_log:
-            cb_log(f"☕ Đang cài đặt OpenJDK {java_version} qua Winget ({pkg})…")
-            cb_log("🔐 Cửa sổ UAC có thể xuất hiện — vui lòng chấp nhận để tiếp tục.")
+            cb_log(f"Đang cài đặt OpenJDK {java_version} qua Winget ({pkg})…")
+            cb_log("Cửa sổ UAC có thể xuất hiện — vui lòng chấp nhận để tiếp tục.")
 
         cmd = (
             f"winget install {pkg} --silent "
@@ -182,35 +182,35 @@ class JavaManagerMixin:
         except (OSError, subprocess.SubprocessError) as e:
             logger.error(f"install_openjdk_winget elevated powershell failed: {e}")
             if cb_log:
-                cb_log(f"❌ Lỗi khi chạy Winget: {e}")
+                cb_log(f"Lỗi khi chạy Winget: {e}")
             return None
 
         if rc != 0:
             logger.error(f"winget install {pkg} failed with exit code {rc}")
             if cb_log:
-                cb_log(f"❌ Winget cài đặt thất bại (mã lỗi {rc}).")
-                cb_log(f"   Kiểm tra Log tab để biết chi tiết.")
+                cb_log(f"Winget cài đặt thất bại (mã lỗi {rc}).")
+                cb_log("   Kiểm tra Log tab để biết chi tiết.")
             return None
 
         best = self._find_openjdk_by_major(java_version)
         if best:
             if cb_log:
-                cb_log(f"✅ OpenJDK {java_version} đã được cài đặt thành công: {best}")
+                cb_log(f"OpenJDK {java_version} đã được cài đặt thành công: {best}")
             self._update_java_path_in_config(best)
             return best
 
         if cb_log:
-            cb_log("✅ Winget báo thành công nhưng chưa tìm thấy java.exe — thử làm mới PATH…")
+            cb_log("Winget báo thành công nhưng chưa tìm thấy java.exe — thử làm mới PATH…")
         self._refresh_path_from_registry()
         best = self._find_openjdk_by_major(java_version)
         if best:
             if cb_log:
-                cb_log(f"✅ OpenJDK {java_version} đã được cài đặt thành công: {best}")
+                cb_log(f"OpenJDK {java_version} đã được cài đặt thành công: {best}")
             self._update_java_path_in_config(best)
             return best
 
         if cb_log:
-            cb_log("⚠️ Không thể xác định đường dẫn Java mới — vui lòng kiểm tra thủ công.")
+            cb_log("Không thể xác định đường dẫn Java mới — vui lòng kiểm tra thủ công.")
         return None
 
     def install_java_runtime_mojang(
@@ -225,11 +225,11 @@ class JavaManagerMixin:
         runtime_name = runtime_map.get(java_version)
         if not runtime_name:
             if cb_log:
-                cb_log(f"❌ Không hỗ trợ Java {java_version}.")
+                cb_log(f"Không hỗ trợ Java {java_version}.")
             return None
 
         if cb_log:
-            cb_log(f"☕ Đang tải môi trường chạy Java (Mojang): {runtime_name}...")
+            cb_log(f"Đang tải môi trường chạy Java (Mojang): {runtime_name}...")
 
         state = {"current": 0, "max": 0}
 
@@ -259,12 +259,12 @@ class JavaManagerMixin:
             )
             java_path = self._find_installed_java_path(self.game_dir, runtime_name)
             if java_path and cb_log:
-                cb_log(f"✅ Cài đặt thành công: {java_path}")
+                cb_log(f"Cài đặt thành công: {java_path}")
             return java_path
         except (OSError, RuntimeError) as e:
             logger.error(f"install_java_runtime_mojang failed: {e}")
             if cb_log:
-                cb_log(f"❌ Lỗi khi cài đặt môi trường chạy Java: {e}")
+                cb_log(f"Lỗi khi cài đặt môi trường chạy Java: {e}")
             return None
 
     def install_java_runtime(
@@ -291,7 +291,7 @@ class JavaManagerMixin:
 
         if java_version is None:
             if cb_log:
-                cb_log(f"❌ Không xác định được phiên bản Java: {runtime_name}")
+                cb_log(f"Không xác định được phiên bản Java: {runtime_name}")
             return None
 
         return self.install_openjdk_winget(java_version, cb_log=cb_log)

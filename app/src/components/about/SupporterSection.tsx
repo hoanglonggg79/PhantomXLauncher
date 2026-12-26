@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from 'react'
-import { CheckCircle2, Gem, Loader2, AlertCircle, Sparkles } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Gem, Heart, Info, Loader2, Palette, Rocket, Sparkles } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -69,7 +69,7 @@ function IdleState({
         </Button>
       </div>
       <p className="flex items-start gap-1.5 text-[11px] text-muted leading-relaxed">
-        <span className="mt-0.5 shrink-0">ℹ️</span>
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         Key tri ân dành tặng những người ủng hộ dự án. Mở khóa huy hiệu và các tùy biến giao diện độc quyền mà không giới hạn bất kỳ tính năng nào của người chơi.
       </p>
     </div>
@@ -111,7 +111,7 @@ function ActiveState({
           <Gem className="size-5 text-emerald-400" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-emerald-300">💎 Supporter</p>
+          <p className="text-sm font-semibold text-emerald-300">Supporter</p>
           <p className="text-[11px] text-muted truncate">
             {discordId ? `Discord: ${discordId}` : 'Badge đã kích hoạt'}
             {redeemedAt ? ` · ${formatRedeemedAt(redeemedAt)}` : ''}
@@ -124,14 +124,14 @@ function ActiveState({
       <div className="grid gap-1.5">
         <p className="text-[11px] uppercase tracking-wider text-muted font-medium">Đặc quyền tri ân</p>
         {[
-          { emoji: '💎', text: 'Huy hiệu trong launcher & AccountPill' },
-          { emoji: '✨', text: 'Viền Emerald avatar animated' },
-          { emoji: '🎨', text: 'Theme độc quyền (Cyberpunk Neon, Synthwave)' },
-          { emoji: '🚀', text: 'Nhận các bản cập nhật và tính năng mới sớm nhất' },
-          { emoji: '💖', text: 'Chân thành cảm ơn sự đồng hành và ủng hộ của bạn!' },
-        ].map(({ emoji, text }) => (
+          { icon: Gem, text: 'Huy hiệu Supporter trên ảnh đại diện' },
+          { icon: Sparkles, text: 'Viền ảnh đại diện màu ngọc lục bảo có hiệu ứng động' },
+          { icon: Palette, text: 'Giao diện độc quyền (Cyberpunk Neon, Synthwave)' },
+          { icon: Rocket, text: 'Nhận sớm các bản cập nhật và tính năng mới' },
+          { icon: Heart, text: 'Cảm ơn bạn đã đồng hành và ủng hộ PhantomX!' },
+        ].map(({ icon: Icon, text }) => (
           <div key={text} className="flex items-center gap-2 text-[12px] text-ink/75">
-            <span className="w-5 text-center">{emoji}</span>
+            <Icon className="mx-0.5 size-4 shrink-0 text-emerald-400" aria-hidden="true" />
             <span>{text}</span>
           </div>
         ))}
@@ -294,7 +294,7 @@ export function SupporterSection() {
         </div>
         <div>
           <CardTitle className="text-base">
-            {isActive ? 'Huy hiệu Supporter đang hoạt động' : '💎 Hỗ trợ dự án'}
+            {isActive ? 'Huy hiệu Supporter đang hoạt động' : 'Hỗ trợ dự án'}
           </CardTitle>
           <CardDescription>
             {isActive

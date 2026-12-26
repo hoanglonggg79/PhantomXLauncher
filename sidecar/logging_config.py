@@ -5,6 +5,7 @@ import logging
 import sys
 from pathlib import Path
 
+import regex
 from loguru import logger
 
 APP_NAME = "PhantomX"
@@ -18,13 +19,23 @@ _FILE_FORMAT = (
 )
 _STDERR_FORMAT = "{level: <8} | {message}"
 
+_EMOJI = regex.compile(
+    r'[#*0-9]\ufe0f?\u20e3|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}]'
+    r'[\ufe0e\ufe0f\U000e0020-\U000e007f]*\u200d?'
+)
+
+
+def plain_log(message: str) -> str:
+    """Strip emoji from third-party output without changing the game's log files."""
+    return message if message.isascii() else _EMOJI.sub('', message)
+
+
+def _clean_record(record: dict) -> None:
+    record['message'] = plain_log(record['message'])
+
 
 def get_base_dir() -> Path:
-    """
-    Storage root, delegated to the shared resolver (GLOBAL RULE 2): portable.txt
-    beside the executable wins, otherwise %LOCALAPPDATA%/PhantomXTeam/PhantomX.
-    Kept as a thin wrapper because older callers import it from here.
-    """
+    """Compatibility wrapper for callers using the shared storage root."""
     from sidecar.utils.path_resolver import get_base_dir as resolve
 
     return resolve()
@@ -84,6 +95,7 @@ def configure_logging() -> Path:
     log_file = get_log_file()
 
     logger.remove()
+    logger.configure(patcher=_clean_record)
     logger.add(
         log_file,
         level="DEBUG",

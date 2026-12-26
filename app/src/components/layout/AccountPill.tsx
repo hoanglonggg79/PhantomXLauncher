@@ -1,4 +1,4 @@
-import { LogOut, RefreshCw, Settings, UserCircle2, Users } from 'lucide-react'
+import { Gem, LogOut, RefreshCw, Settings, UserCircle2, Users } from 'lucide-react'
 
 import { ElybyLoginDialog } from '@/components/auth/ElybyLoginDialog'
 import { Badge } from '@/components/ui/badge'
@@ -80,7 +80,7 @@ export function AccountPill() {
                 />
                 {isSupporter && (
                   <div className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-emerald-400 border border-black/50 grid place-items-center">
-                    <span className="text-[6px] leading-none">💎</span>
+                    <Gem className="size-2 text-emerald-950" aria-label="Supporter" />
                   </div>
                 )}
               </div>
@@ -96,7 +96,7 @@ export function AccountPill() {
                 <UserCircle2 className="size-4 text-muted" />
                 {isSupporter && (
                   <div className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-emerald-400 border border-black/50 grid place-items-center">
-                    <span className="text-[6px] leading-none">💎</span>
+                    <Gem className="size-2 text-emerald-950" aria-label="Supporter" />
                   </div>
                 )}
               </div>

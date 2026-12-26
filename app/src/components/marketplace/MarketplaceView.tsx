@@ -15,7 +15,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MarketplaceSource } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, plainText } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
 
 import { ModDetailModal } from './ModDetailModal'
@@ -300,7 +300,7 @@ export function MarketplaceView() {
                         <div className="size-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
                           <img
                             src={mod.icon_url || '/icon.png'}
-                            alt={mod.title}
+                            alt={plainText(mod.title)}
                             className="size-full rounded-lg object-contain transition-transform group-hover:scale-105"
                             onError={(e) => {
                               ; (e.target as HTMLImageElement).src = '/icon.png'
@@ -311,11 +311,11 @@ export function MarketplaceView() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <h4 className="truncate text-xs font-bold text-ink group-hover:text-accent-bright">
-                              {mod.title}
+                              {plainText(mod.title)}
                             </h4>
                           </div>
                           <p className="truncate text-[11px] text-muted">
-                            by {mod.author}
+                            by {plainText(mod.author)}
                           </p>
                           <div className="mt-1 flex items-center gap-2 text-[10px] text-muted">
                             <span className="flex items-center gap-0.5">
@@ -333,7 +333,7 @@ export function MarketplaceView() {
                       </div>
 
                       <p className="line-clamp-2 text-[11px] text-muted/90">
-                        {mod.description}
+                        {plainText(mod.description)}
                       </p>
 
                       {/* Categories Tags */}

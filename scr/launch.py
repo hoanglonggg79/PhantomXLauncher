@@ -90,5 +90,5 @@ class LaunchMixin:
                 except OSError as exc:
                     logger.warning(f'Cannot remove old crash report {old}: {exc}')
         if cb_log:
-            cb_log(f"🧹 Pre-launch cleanup: removed {removed} old crash report(s)")
+            cb_log(f"Pre-launch cleanup: removed {removed} old crash report(s)")
         logger.info(f"Pre-launch cleanup done ({removed} files) in {game_dir}")

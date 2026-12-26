@@ -16,7 +16,6 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    // 👇 THÊM ĐOẠN NÀY ĐỂ CHẶN VITE WATCH THƯ MỤC RUST
     watch: {
       ignored: [
         '**/target/**',

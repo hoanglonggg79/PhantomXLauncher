@@ -3,7 +3,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from loguru import logger
 
@@ -145,7 +145,7 @@ class DiscordRpcService:
 
             large_text = f"Minecraft {mc_ver} ({loader_label})" if mc_ver else f"Minecraft ({loader_label})"
             small_img = "badge_supporter" if is_supporter else loader_asset
-            small_txt = "PhantomX Supporter ❤" if is_supporter else loader_label
+            small_txt = "PhantomX Supporter" if is_supporter else loader_label
 
             return {
                 "details": "Đang chơi Minecraft",

@@ -50,6 +50,33 @@ assert subprocess.Popen.__init__ is original
         self.assertEqual(dest.read_bytes(), b'original')
         self.assertEqual(list(self.root.iterdir()), [dest])
 
+    def test_java_status_uses_configured_runtime_for_all_fields(self):
+        from sidecar.api.minecraft import java_status
+        with (patch('sidecar.services.core_service.load_config_raw', return_value={'java_path': sys.executable}),
+              patch('sidecar.services.core_service.get_manager', return_value=self.manager),
+              patch('sidecar.services.java.scan_java_installations', return_value=[]),
+              patch.object(self.manager, 'find_java', return_value='system-java'),
+              patch.object(self.manager, 'java_version', side_effect=lambda path: 25 if path == sys.executable else 17)):
+            status = java_status('26.1')
+        self.assertEqual((status['path'], status['major']), (sys.executable, 25))
+        self.assertIn('Java 25', status['message'])
+
+    def test_busy_instance_and_failed_rename_keep_original_directory(self):
+        from sidecar.services import instances
+        inst = Instance('original', '1.21', game_dir=str(self.root / 'original'))
+        inst.save()
+        with patch.object(instances, 'get_core', return_value=Mock(INST_DIR=self.root, Instance=Instance)):
+            with instances.preparation(inst):
+                with self.assertRaises(instances.InstanceError):
+                    instances.delete_instance('original')
+                with self.assertRaises(instances.InstanceError):
+                    instances.update_instance('original', 'other')
+            with patch.object(instances, 'save_instance', side_effect=OSError('disk full')):
+                with self.assertRaisesRegex(instances.InstanceError, 'disk full'):
+                    instances.update_instance('original', 'other')
+            self.assertEqual(instances.get_instance('original').name, 'original')
+            self.assertFalse((self.root / 'other').exists())
+
     def test_neoforge_retry_keeps_selected_java(self):
         with patch('scr.loaders.mcll.neoforge', None, create=True), \
              patch('minecraft_launcher_lib.mod_loader.get_mod_loader') as get, \

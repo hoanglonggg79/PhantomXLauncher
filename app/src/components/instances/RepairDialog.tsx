@@ -30,7 +30,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { CrashAnalysisResult } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, plainText } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
 
 export function RepairDialog() {
@@ -86,7 +86,7 @@ ${analysis.full_log || analysis.raw_snippet}
 =============================`
 
     try {
-      await navigator.clipboard.writeText(textToCopy)
+      await navigator.clipboard.writeText(plainText(textToCopy))
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
@@ -265,7 +265,7 @@ ${analysis.full_log || analysis.raw_snippet}
 
                     {analysis.matched_detail && (
                       <div className="rounded border border-white/10 bg-black/40 p-2 font-mono text-[11px] text-accent break-words">
-                        {analysis.matched_detail}
+                        {plainText(analysis.matched_detail)}
                       </div>
                     )}
                   </div>
@@ -373,7 +373,7 @@ ${analysis.full_log || analysis.raw_snippet}
                         <span>{analysis.source_file}</span>
                       </div>
                       <ScrollArea className="h-40 rounded-lg border border-white/10 bg-black/60 p-3 font-mono text-[11px] leading-relaxed text-neutral-300">
-                        <pre className="whitespace-pre-wrap">{analysis.raw_snippet}</pre>
+                        <pre className="whitespace-pre-wrap">{plainText(analysis.raw_snippet)}</pre>
                       </ScrollArea>
                     </div>
                   )}

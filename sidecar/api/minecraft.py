@@ -69,16 +69,9 @@ def java_status(mc_version: str = Query(default="", description="Optional MC ver
       1.20.5 ≤ MC < 26    → Java 21
       MC ≥ 26 (26.1 …)    → Java 25
     """
-    from sidecar.services.java import (
-        JAVA_VERSION_MATRIX,
-        required_java_for_mc,
-        scan_java_installations,
-    )
-
-    mgr = get_manager()
-    ok, message = mgr.check_java()
-    path = mgr.find_java() or ""
-    major = mgr.java_version(path) if path else None
+    from scr.versions import JAVA_VERSION_MATRIX, required_java_for_mc
+    from sidecar.core_bridge import check_java
+    from sidecar.services.java import scan_java_installations
 
     # Build the version-mapping table (always included so the UI can display it)
     version_matrix = dict(JAVA_VERSION_MATRIX)
@@ -91,10 +84,7 @@ def java_status(mc_version: str = Query(default="", description="Optional MC ver
     installs_count = len(scan_java_installations())
 
     return {
-        "ok": ok,
-        "message": message,
-        "path": path,
-        "major": major,
+        **check_java(),
         "required_for_mc": required,
         "version_matrix": version_matrix,
         "installs_count": installs_count,

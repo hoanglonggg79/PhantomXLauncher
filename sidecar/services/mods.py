@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 
 from sidecar.services.instances import (
-    InstanceError,
     require_instance_dir,
 )
 from sidecar.utils.file_ops import safe_delete, safe_rename

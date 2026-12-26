@@ -72,17 +72,17 @@ def parse_semver(ver: str) -> tuple[int, int, int]:
 
 def update_file(path: Path, pattern: str, replacement: str, description: str) -> bool:
     if not path.exists():
-        print(f"  ⚠️  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
+        print(f"  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
         return False
 
     content = path.read_text(encoding="utf-8")
     new_content, count = re.subn(pattern, replacement, content)
     if count == 0:
-        print(f"  ⚠️  Không tìm thấy pattern cần thay đổi trong: {path.relative_to(ROOT_DIR)}")
+        print(f"  Không tìm thấy pattern cần thay đổi trong: {path.relative_to(ROOT_DIR)}")
         return False
 
     path.write_text(new_content, encoding="utf-8")
-    print(f"  ✅ Đã cập nhật ({count} chỗ): {path.relative_to(ROOT_DIR)} [{description}]")
+    print(f"  Đã cập nhật ({count} chỗ): {path.relative_to(ROOT_DIR)} [{description}]")
     return True
 
 def update_package_lock(path: Path, new_ver: str) -> bool:
@@ -93,13 +93,13 @@ def update_package_lock(path: Path, new_ver: str) -> bool:
     packages[""] — vốn luôn phản chiếu version của package.json.
     """
     if not path.exists():
-        print(f"  ⚠️  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
+        print(f"  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
         return False
 
     content = path.read_text(encoding="utf-8")
     head, sep, tail = content.partition('"packages"')
     if not sep:
-        print(f'  ⚠️  Không tìm thấy key "packages" trong: {path.relative_to(ROOT_DIR)}')
+        print(f'  Không tìm thấy key "packages" trong: {path.relative_to(ROOT_DIR)}')
         return False
 
     count = 0
@@ -119,21 +119,21 @@ def update_package_lock(path: Path, new_ver: str) -> bool:
     count += n
 
     if count != 2:
-        print(f"  ⚠️  Không tìm thấy version gốc trong: {path.relative_to(ROOT_DIR)}")
+        print(f"  Không tìm thấy version gốc trong: {path.relative_to(ROOT_DIR)}")
         return False
 
     path.write_text(head + sep + tail, encoding="utf-8")
-    print(f"  ✅ Đã cập nhật ({count} chỗ): {path.relative_to(ROOT_DIR)} [lockfile version]")
+    print(f"  Đã cập nhật ({count} chỗ): {path.relative_to(ROOT_DIR)} [lockfile version]")
     return True
 
 def update_version_txt(path: Path, new_ver: str) -> bool:
     """version.txt là thứ update checker đem ra so với APP_VERSION của app."""
     if not path.exists():
-        print(f"  ⚠️  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
+        print(f"  Bỏ qua (không tìm thấy file): {path.relative_to(ROOT_DIR)}")
         return False
 
     path.write_text(f"{new_ver}\n", encoding="utf-8")
-    print(f"  ✅ Đã cập nhật: {path.relative_to(ROOT_DIR)} [update checker]")
+    print(f"  Đã cập nhật: {path.relative_to(ROOT_DIR)} [update checker]")
     return True
 
 def tracked_source_files() -> list[Path]:
@@ -183,7 +183,7 @@ def sweep_old_version(old_ver: str, new_ver: str) -> int:
         if count:
             path.write_text(new_content, encoding="utf-8")
             changed += 1
-            print(f"  ✅ Quét tổng ({count} chỗ): {path.relative_to(ROOT_DIR)}")
+            print(f"  Quét tổng ({count} chỗ): {path.relative_to(ROOT_DIR)}")
     return changed
 
 def verify_no_leftovers(old_ver: str, new_ver: str) -> list[Path]:
@@ -207,11 +207,11 @@ def bump(new_ver: str):
     try:
         parse_semver(new_ver)
     except ValueError as e:
-        print(f"❌ Lỗi: {e}")
+        print(f"Lỗi: {e}")
         sys.exit(1)
 
     old_ver = get_current_version()
-    print(f"\n🚀 Đang nâng cấp phiên bản PhantomX Launcher:")
+    print("\nĐang nâng cấp phiên bản PhantomX Launcher:")
     print(f"   {old_ver} ➔ {new_ver}\n")
 
     changes = []
@@ -303,25 +303,25 @@ def bump(new_ver: str):
     except ValueError:
         needs_sweep = False
     if needs_sweep:
-        print(f"\n🔍 Quét tổng các tham chiếu còn sót của {old_ver}…")
+        print(f"\nQuét tổng các tham chiếu còn sót của {old_ver}…")
         sweep_count = sweep_old_version(old_ver, new_ver)
         if sweep_count == 0:
-            print("  ✅ Không còn sót chỗ nào.")
+            print("  Không còn sót chỗ nào.")
 
     # 12. Verify: bắt buộc phải sạch, nếu không liệt kê ra để sửa tay
     leftovers = verify_no_leftovers(old_ver, new_ver) if old_ver not in ("Unknown", new_ver) else []
     if leftovers:
-        print(f"\n⚠️  Vẫn còn {len(leftovers)} file chứa {old_ver} sau khi quét:")
+        print(f"\nVẫn còn {len(leftovers)} file chứa {old_ver} sau khi quét:")
         for path in leftovers:
             print(f"     - {path.relative_to(ROOT_DIR)}")
         print("  Hãy sửa tay các file trên hoặc thêm pattern khóa cứng cho chúng.")
     else:
-        print(f"\n✅ Verify: sạch — không còn tham chiếu {old_ver} nào trong phạm vi quét.")
+        print(f"\nVerify: sạch — không còn tham chiếu {old_ver} nào trong phạm vi quét.")
 
     successful = sum(1 for c in changes if c)
     if leftovers or not all(changes):
         sys.exit("Không thể đồng bộ phiên bản. Kiểm tra các mục lỗi phía trên.")
-    print(f"\n🎉 Hoàn thành! Đã cập nhật thành công {successful}/{len(changes)} mục sang phiên bản {new_ver}.\n")
+    print(f"\nHoàn thành! Đã cập nhật thành công {successful}/{len(changes)} mục sang phiên bản {new_ver}.\n")
 
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):

@@ -15,7 +15,7 @@ from loguru import logger
 from scr.versions import resolve_launch_version
 
 from sidecar.services.core_service import get_core, get_manager, load_settings
-from sidecar.services.tasks import TaskCancelled, TaskContext, start_task
+from sidecar.services.tasks import TaskContext, start_task
 from sidecar.utils.file_ops import (
     safe_copy,
     safe_copytree,
@@ -35,7 +35,7 @@ CONFIG_NAME = "instance.json"
 CLONE_SKIP_ALWAYS = frozenset(
     {CONFIG_NAME, "logs", "crash-reports", "natives", ".fabric", ".mixin.out", "usercache.json"}
 )
-# Opt-out groups exposed by the Clone dialog (Update.md §4).
+# Opt-out groups exposed by the Clone dialog.
 CLONE_SKIP_SAVES = frozenset({"saves"})
 CLONE_SKIP_CONFIGS = frozenset(
     {"config", "options.txt", "optionsof.txt", "optionsshaders.txt", "shaderpacks",
@@ -118,11 +118,7 @@ def require_instance_dir(name: str) -> Tuple[str, Path]:
 
 
 def save_instance(inst) -> None:
-    """
-    Persist instance.json through file_ops instead of `Instance.save()`, which
-    writes directly with Path.write_text and would raise a bare PermissionError
-    when the file is locked (RULE 3).
-    """
+    """Atomically replace metadata in an existing instance directory."""
     target = Path(inst.game_dir) / CONFIG_NAME
     payload = json.dumps(inst.to_dict(), indent=2, ensure_ascii=False)
     safe_write_text(target, payload, label="save instance.json").unwrap()
@@ -145,13 +141,17 @@ def is_running(name: str) -> bool:
     return proc is not None and proc.poll() is None
 
 
-@contextmanager
 def preparation(inst):
-    """Only one install, integrity check or launch may own an instance at a time."""
-    key = os.path.normcase(os.path.abspath(inst.game_dir))
+    return _exclusive(inst.name, inst.game_dir)
+
+
+@contextmanager
+def _exclusive(name, directory):
+    """Serialize game preparation and library operations on the same folder."""
+    key = os.path.normcase(os.path.abspath(directory))
     with _proc_lock:
-        if key in _preparing or inst.name in _processes:
-            raise InstanceError(f"'{inst.name}' đang chạy hoặc đang được xử lý.", status=409)
+        if key in _preparing or name in _processes:
+            raise InstanceError(f"'{name}' đang chạy hoặc đang được xử lý.", status=409)
         _preparing.add(key)
     try:
         yield
@@ -197,7 +197,7 @@ def list_instances() -> List[Dict[str, Any]]:
         return out
 
     for d in sorted(inst_dir.iterdir()):
-        if not d.is_dir():
+        if not d.is_dir() or d.name.startswith('_staging_'):
             continue
         cfg = d / "instance.json"
         if not cfg.exists():
@@ -308,7 +308,7 @@ def _install_files(ctx: TaskContext, inst) -> Dict[str, Any]:
         if java:
             ctx.log(f"Using Java runtime: {java}")
         else:
-            ctx.log("⚠️ No explicit Java runtime found. Attempting system PATH fallback.", level="warning")
+            ctx.log("No explicit Java runtime found. Attempting system PATH fallback.", level="warning")
 
         ctx.mark_stage(f"{inst.loader} {inst.loader_version or 'latest'}")
 
@@ -462,7 +462,7 @@ def _run_game(
         )
         if (effective_java or "").strip().lower() != (java_path or "").strip().lower():
             ctx.log(
-                f"⚠️ Java trong cài đặt ({java_path or 'trống'}) không phù hợp "
+                f"Java trong cài đặt ({java_path or 'trống'}) không phù hợp "
                 f"với Minecraft {inst.version_id} — đã tự động chọn: {effective_java}",
                 level="warning",
             )
@@ -602,7 +602,8 @@ def delete_instance(name: str, delete_files: bool = False) -> Dict[str, Any]:
         raise InstanceError(f"'{clean}' is running — stop the game before deleting it")
 
     if not delete_files:
-        res = safe_delete(target / CONFIG_NAME, missing_ok=False, label="delete instance.json")
+        with _exclusive(clean, target):
+            res = safe_delete(target / CONFIG_NAME, missing_ok=False, label="delete instance.json")
         if not res.ok:
             raise InstanceError(res.error or f"Could not remove '{clean}' from the list")
         logger.info(f"Instance removed from list, files kept: {clean}")
@@ -614,7 +615,12 @@ def delete_instance(name: str, delete_files: bool = False) -> Dict[str, Any]:
             "task_id": None,
         }
 
-    task_id = start_task(lambda ctx: _delete_files(ctx, clean, target), name=f"delete-{clean}")
+    def delete(ctx):
+        with _exclusive(clean, target):
+            require_instance_dir(clean)
+            return _delete_files(ctx, clean, target)
+
+    task_id = start_task(delete, name=f"delete-{clean}")
     return {
         "name": clean,
         "removed_from_list": True,
@@ -705,8 +711,7 @@ def clone_instance(
     copy_mods: bool = True,
 ) -> Dict[str, Any]:
     """
-    Duplicate an instance as a real physical copy — never a symlink or hardlink,
-    so breaking the clone can never damage the original (Update.md §4).
+    Duplicate an instance as a physical copy, independent of the original.
     """
     clean, src = require_instance_dir(name)
     target_name = validate_name(new_name)
@@ -721,12 +726,13 @@ def clone_instance(
     if is_running(clean):
         raise InstanceError(f"'{clean}' is running — stop the game before cloning it")
 
-    inst = get_instance(clean)
     skip = _clone_skip_set(copy_saves, copy_configs, copy_mods)
-    task_id = start_task(
-        lambda ctx: _clone(ctx, inst, src, target_name, dest, skip),
-        name=f"clone-{clean}",
-    )
+
+    def clone(ctx):
+        with _exclusive(clean, src):
+            return _clone(ctx, get_instance(clean), src, target_name, dest, skip)
+
+    task_id = start_task(clone, name=f"clone-{clean}")
     logger.info(
         f"Clone queued: {clean} → {target_name} "
         f"(saves={copy_saves} configs={copy_configs} mods={copy_mods})"
@@ -786,6 +792,11 @@ def update_instance(
     is an atomic metadata operation — fast enough to answer synchronously.
     """
     clean, src = require_instance_dir(name)
+    with _exclusive(clean, src):
+        return _update_instance(clean, src, new_name, notes)
+
+
+def _update_instance(clean: str, src: Path, new_name: Optional[str], notes: Optional[str]) -> Dict[str, Any]:
     inst = get_instance(clean)
     changed: List[str] = []
 
@@ -795,23 +806,26 @@ def update_instance(
         dest = instance_path(target_name)
         if dest.exists():
             raise InstanceError(f"Instance already exists: {target_name}")
-        if is_running(clean):
-            raise InstanceError(f"'{clean}' is running — stop the game before renaming it")
-
         res = safe_rename(src, dest, label="rename instance folder")
         if not res.ok:
             raise InstanceError(res.error or f"Could not rename '{clean}'")
         inst.name = target_name
         inst.game_dir = str(dest)
         changed.append("name")
-        logger.info(f"Instance renamed: {clean} → {target_name}")
 
     if notes is not None:
         inst.notes = notes
         changed.append("notes")
 
     if changed:
-        save_instance(inst)
+        try:
+            save_instance(inst)
+        except OSError as exc:
+            if 'name' in changed:
+                rollback = safe_rename(dest, src, label='undo instance rename')
+                if not rollback.ok:
+                    raise InstanceError(f'Cannot save metadata ({exc}) or restore {src}: {rollback.error}') from exc
+            raise InstanceError(f'Cannot save instance {clean}: {exc}') from exc
     return {"instance": serialize(inst), "changed": changed}
 
 

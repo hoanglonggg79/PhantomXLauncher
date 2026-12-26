@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, describeError } from '@/lib/api'
 import { openExternalUrl } from '@/lib/sidecar'
+import { plainText } from '@/lib/utils'
 import type { ChangelogResponse, ReleaseNote } from '@/lib/types'
 
 function formatReleaseDate(dateStr: string): string {
@@ -159,7 +160,7 @@ function ReleaseCard({
           )}
 
           <span className="truncate text-xs font-semibold text-ink">
-            {release.name}
+            {plainText(release.name)}
           </span>
         </div>
 
@@ -181,7 +182,7 @@ function ReleaseCard({
 
       {expanded && (
         <div className="border-t border-white/5 px-4 py-3">
-          <MarkdownBody content={release.body} />
+          <MarkdownBody content={plainText(release.body)} />
 
           <div className="mt-3 pt-2 flex items-center justify-end border-t border-white/5">
             <button

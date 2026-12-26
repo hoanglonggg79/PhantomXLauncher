@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import uuid
 import zipfile
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, Literal, Optional, Tuple
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -417,7 +417,7 @@ def install_modpack_task(
         ctx.check_cancelled()
 
         # 1. Unpack archive into temporary folder
-        ctx.log("📂 Đang giải nén gói modpack...")
+        ctx.log("Đang giải nén gói modpack...")
         with zipfile.ZipFile(zip_path, "r") as zf:
             _safe_extract_zip(zf, temp_pack, ctx=ctx)
 
@@ -488,7 +488,7 @@ def install_modpack_task(
         if not mc_version:
             raise ValueError("Không xác định được phiên bản Minecraft từ manifest.")
 
-        ctx.log(f"🎮 Minecraft: {mc_version} | Loader: {loader} {loader_ver}")
+        ctx.log(f"Minecraft: {mc_version} | Loader: {loader} {loader_ver}")
 
         # 4. Provision Vanilla & Loader in staging directory
         mgr = get_manager()
@@ -496,14 +496,14 @@ def install_modpack_task(
         settings = load_settings()
         java_path = str(settings.get("java_path") or "")
 
-        ctx.log(f"📦 Đang tải và cài đặt Minecraft {mc_version}...")
+        ctx.log(f"Đang tải và cài đặt Minecraft {mc_version}...")
         if not mgr.install_vanilla(mc_version, str(staging_dir), cb_progress=ctx.progress, cb_log=ctx.log):
             raise RuntimeError(f"Không thể cài đặt Minecraft {mc_version}")
 
         ctx.check_cancelled()
 
         if loader != "vanilla":
-            ctx.log(f"⚙️ Đang cài đặt loader {loader} ({loader_ver or 'mới nhất'})...")
+            ctx.log(f"Đang cài đặt loader {loader} ({loader_ver or 'mới nhất'})...")
             java = resolve_java_executable(mc_version, java_path)
             if not java:
                 java = mgr.find_java_for_version(mc_version) or mgr.find_java() or ""
@@ -539,7 +539,7 @@ def install_modpack_task(
 
         # 5. Download Mod Files Concurrently
         total_mods = len(files)
-        ctx.log(f"⬇️ Đang tải {total_mods} mod(s)...")
+        ctx.log(f"Đang tải {total_mods} mod(s)...")
 
         completed_mods = 0
         failed_mods = 0
@@ -596,11 +596,11 @@ def install_modpack_task(
                 # Workers must finish before closing their session and deleting staging.
                 pool.shutdown(wait=True, cancel_futures=True)
 
-        ctx.log(f"✅ Hoàn tất tải mod: {completed_mods} thành công, {failed_mods} bỏ qua/lỗi.")
+        ctx.log(f"Hoàn tất tải mod: {completed_mods} thành công, {failed_mods} bỏ qua/lỗi.")
         ctx.check_cancelled()
 
         # 6. Apply Overrides
-        ctx.log("🚚 Đang sao chép cấu hình ghi đè (overrides)...")
+        ctx.log("Đang sao chép cấu hình ghi đè (overrides)...")
         custom_ov = manifest.get("overrides") if isinstance(manifest.get("overrides"), str) else "overrides"
         override_candidates = [custom_ov, "overrides", "client-overrides"]
         seen_overrides = set()
@@ -633,7 +633,7 @@ def install_modpack_task(
         check_files(ctx, inst)
 
         # 8. Atomic commit to final directory (RULE 3)
-        ctx.log("🚀 Đang hoàn tất cấu hình instance...")
+        ctx.log("Đang hoàn tất cấu hình instance...")
         inst.game_dir = str(final_dir)
         safe_write_text(staging_dir / CONFIG_NAME, json.dumps(inst.to_dict(), indent=2, ensure_ascii=False)).unwrap()
         ctx.check_cancelled()
@@ -642,7 +642,7 @@ def install_modpack_task(
         safe_rename(staging_dir, final_dir).unwrap()
         committed = True
 
-        ctx.log(f"🎉 Instance '{clean_name}' đã được cài đặt thành công và sẵn sàng khởi chạy!")
+        ctx.log(f"Instance '{clean_name}' đã được cài đặt thành công và sẵn sàng khởi chạy!")
         return {
             "instance": serialize(inst),
             "mod_count": completed_mods,

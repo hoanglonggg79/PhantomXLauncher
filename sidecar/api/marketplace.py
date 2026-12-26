@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 
 from sidecar.services import marketplace
 from sidecar.services.instances import InstanceError
-from sidecar.services.core_service import get_core
 from sidecar.services.tasks import start_task
 
 router = APIRouter(tags=["marketplace"])

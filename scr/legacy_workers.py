@@ -161,7 +161,7 @@ class InstallWorker(QThread):
 
         vanilla_ok = self.mgr.is_version_installed(inst.version_id, gdir)
         if vanilla_ok:
-            self.log.emit(f"✅ Vanilla {inst.version_id} đã được cài đặt — bỏ qua tải xuống (không tải lại)")
+            self.log.emit(f"Vanilla {inst.version_id} đã được cài đặt — bỏ qua tải xuống (không tải lại)")
             ok = True
         else:
             ok = self.mgr.install_vanilla(
@@ -210,7 +210,7 @@ class InstallWorker(QThread):
 
         if ok:
             inst.save()
-            self.log.emit(f"✅ Phiên bản '{inst.name}' sẵn sàng!")
+            self.log.emit(f"Phiên bản '{inst.name}' sẵn sàng!")
             self.done.emit(True, inst.name)
         else:
             self.done.emit(False, inst.name)
@@ -249,7 +249,7 @@ class LaunchWorker(QThread):
             self.mgr.pre_launch_cleanup(inst.game_dir, cb_log=self.log.emit)
 
             launch_vid = self._resolve_version_id(inst)
-            self.log.emit(f"🚀 Đang khởi chạy '{inst.name}' ({launch_vid}) với tên {self.username}…")
+            self.log.emit(f"Đang khởi chạy '{inst.name}' ({launch_vid}) với tên {self.username}…")
 
             cmd = self.mgr.build_command(
                 launch_vid,
@@ -284,19 +284,19 @@ class LaunchWorker(QThread):
                     s in line
                     for s in ["[CHAT]", "INFO", "WARN", "ERROR", "Exception", "Caused by"]
                 ):
-                    self.log.emit(f"🎮 {line}")
+                    self.log.emit(line)
                 elif line:
                     logger.debug(f"MC: {line}")
 
             rc = self._process.wait()
-            msg = "✅ Đã thoát bình thường" if rc == 0 else f"⚠️ Thoát với code {rc}"
+            msg = "Đã thoát bình thường" if rc == 0 else f"Thoát với code {rc}"
             self.log.emit(msg)
             logger.info(f"Game exited: rc={rc}")
             self.done.emit(rc)
 
         except Exception as e:
             logger.exception(f"LaunchWorker error: {e}")
-            self.log.emit(f"❌ Lỗi khởi chạy: {e}")
+            self.log.emit(f"Lỗi khởi chạy: {e}")
             self.done.emit(-1)
 
     def _resolve_version_id(self, inst: Instance) -> str:

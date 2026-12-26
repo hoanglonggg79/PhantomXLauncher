@@ -193,7 +193,7 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
     game_dir = Path(inst.game_dir)
     mc_ver = inst.version_id
 
-    ctx.log(f"🔍 Bắt đầu kiểm tra toàn vẹn cho '{inst.name}' (phiên bản: {mc_ver})")
+    ctx.log(f"Bắt đầu kiểm tra toàn vẹn cho '{inst.name}' (phiên bản: {mc_ver})")
     ctx.mark_stage('Kiểm tra file Minecraft')
     if deep:
         ctx.progress(1, 4, 'Kiểm tra phiên bản Minecraft...')
@@ -346,10 +346,7 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
 
 
 def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
-    """
-    Analyzes the most recent Minecraft crash report or latest.log
-    using Rule 80/20 Regex patterns to detect OOM, mod conflicts, or Java version mismatches.
-    """
+    """Classify the newest readable session log or crash report."""
     inst = get_instance(instance_name)
     game_dir = Path(inst.game_dir)
 
@@ -358,22 +355,19 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
 
     target_log: Optional[Path] = None
 
-    # Priority 1: Check most recent crash-reports/crash-*.txt
-    if crash_dir.exists():
-        crash_files = sorted(
-            crash_dir.glob("crash-*.txt"),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
-        if crash_files:
-            target_log = crash_files[0]
+    newest = -1
+    for candidate in [*crash_dir.glob('crash-*.txt'), latest_log]:
+        try:
+            if not candidate.is_file():
+                continue
+            modified = candidate.stat().st_mtime_ns
+        except OSError as exc:
+            logger.warning(f'Cannot inspect {candidate}: {exc}')
+            continue
+        if modified > newest:
+            target_log, newest = candidate, modified
 
-    # Priority 2: If no crash report or latest.log is more recent, check latest.log
-    if latest_log.exists():
-        if target_log is None or latest_log.stat().st_mtime > target_log.stat().st_mtime:
-            target_log = latest_log
-
-    if not target_log or not target_log.exists():
+    if target_log is None:
         return {
             "has_crash": False,
             "source_file": "None",
@@ -412,8 +406,13 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": "",
         }
 
-    full_log_capped = content if len(content) <= 60000 else content[-60000:]
-    snippet = "\n".join(full_log_capped.splitlines()[-150:])
+    if target_log.parent == crash_dir:
+        # Keep the exception at the top even when the mod list spans megabytes.
+        full_log_capped = content if len(content) <= 60000 else content[:30000] + '\n...\n' + content[-29995:]
+        snippet = '\n'.join(full_log_capped.splitlines()[:150])
+    else:
+        full_log_capped = content[-60000:]
+        snippet = '\n'.join(full_log_capped.splitlines()[-150:])
 
     # 1. Out of Memory (OOM)
     heap_error = 'java.lang.OutOfMemoryError' in content
@@ -439,7 +438,7 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
     # 2. Mod Conflicts / Missing Dependencies
     # Fabric / Forge / NeoForge common missing dependency patterns
     mod_match = re.search(
-        r"(?:Missing or unsupported mandatory dependencies|Mod '[^'\r\n]+'(?: \([^\r\n)]*\))? requires|Incompatible mod set|Incompatible mods found)[^\r\n]{0,300}",
+        r"(?:Missing or unsupported mandatory dependencies|Mod '[^'\r\n]+'(?: \([^\r\n)]*\))?(?: [\w.+-]+)? requires|Incompatible mod set|Incompatible mods found)[^\r\n]{0,300}",
         content,
         re.IGNORECASE,
     )
@@ -459,8 +458,9 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
 
     # 3. Java Runtime Mismatch
     if java_match:
-        detail = content[java_match.start():java_match.start() + 300].splitlines()[0]
-        required = re.search(r'class file version (\d{2,3})\.0', detail)
+        context = content[java_match.start():java_match.start() + 2048]
+        detail = context[:300].splitlines()[0]
+        required = re.search(r'class file version (\d{2,3})\.0', context)
         suggested_java = 'bản Java theo yêu cầu của Minecraft và mod'
         if required and int(required[1]) >= 52:
             suggested_java = f'Java {int(required[1]) - 44} trở lên'

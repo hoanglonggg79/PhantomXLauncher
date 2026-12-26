@@ -69,7 +69,7 @@ class ModMixin:
             mods_dir.mkdir(parents=True, exist_ok=True)
             dest = mods_dir / filename
             if cb_log:
-                cb_log(f"⬇️  Đang tải {filename}…")
+                cb_log(f"Đang tải {filename}…")
 
             tmp = None
             try:
@@ -98,13 +98,13 @@ class ModMixin:
                     tmp.unlink(missing_ok=True)
 
             if cb_log:
-                cb_log(f"✅ {filename} đã được tải xuống ({downloaded // 1024} KB)")
+                cb_log(f"{filename} đã được tải xuống ({downloaded // 1024} KB)")
             logger.info(f"Mod đã được tải xuống: {dest}")
             return True
         except (OSError, ValueError, requests.RequestException) as e:
             logger.error(f"download_mod: {e}")
             if cb_log:
-                cb_log(f"❌ Lỗi tải xuống: {e}")
+                cb_log(f"Lỗi tải xuống: {e}")
             return False
 
     def scan_mods(self, mods_dir: Path) -> List[Dict]:

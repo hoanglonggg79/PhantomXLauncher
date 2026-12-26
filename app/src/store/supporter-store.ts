@@ -25,10 +25,6 @@ interface SupporterState {
   /** Theme đang chọn */
   selectedTheme: SupporterTheme
 
-  // ── Derived (computed getters sẽ được expose ra ngoài) ───────────────────
-  readonly isSupporter: boolean
-  readonly discordId: string | null
-
   // ── Actions ──────────────────────────────────────────────────────────────
   /** Gọi GET /api/supporter/status — dùng khi app startup để restore badge */
   loadStatus: () => Promise<void>
@@ -50,21 +46,11 @@ function applyTheme(theme: SupporterTheme) {
   }
 }
 
-export const useSupporterStore = create<SupporterState>((set, get) => ({
+export const useSupporterStore = create<SupporterState>((set) => ({
   status: null,
   isLoading: false,
   verifyError: null,
   selectedTheme: 'default',
-
-  // Derived: isSupporter
-  get isSupporter() {
-    return get().status?.active === true
-  },
-
-  // Derived: discordId
-  get discordId() {
-    return get().status?.discord_id ?? null
-  },
 
   loadStatus: async () => {
     try {

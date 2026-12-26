@@ -110,10 +110,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r sidecar/requirements.txt
-          # httpx KHÔNG được cài ở đây: không module nào trong sidecar/ hay scr/
-          # import nó, thêm vào chỉ tốn thời gian build và phình gói.
           pip install nuitka ordered-set zstandard
 
+      - name: Run launcher regression tests
+        run: python -m unittest discover -s tests
 
       # --assume-yes-for-downloads vì runner không có ai bấm "Yes" giúp Nuitka.
       - name: Build sidecar (Nuitka standalone)

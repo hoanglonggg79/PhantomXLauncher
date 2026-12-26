@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 
 from loguru import logger
 
+from sidecar.logging_config import plain_log
+
 MAX_QUEUED_EVENTS = 2000
 
 
@@ -134,7 +136,7 @@ class EventBus:
                 task_id=task_id,
                 current=int(current or 0),
                 total=int(total or 0),
-                label=str(label or ""),
+                label=plain_log(str(label or "")),
                 timestamp=now_iso(),
             ),
         )
@@ -143,7 +145,7 @@ class EventBus:
         """Emit log message (thread-safe, called from cb_log)."""
         self._emit(
             task_id,
-            LogEvent(task_id=task_id, level=level, message=str(message), timestamp=now_iso()),
+            LogEvent(task_id=task_id, level=level, message=plain_log(str(message)), timestamp=now_iso()),
         )
 
     def emit_complete(self, task_id: str, success: bool, result: Optional[dict] = None):

@@ -209,6 +209,13 @@ class RepairTests(unittest.TestCase):
         self.assertTrue(crash['has_crash'])
         self.assertEqual(crash['category'], 'unknown')
 
+    def test_wrapped_class_version_and_versioned_fabric_dependency(self):
+        result = self.analyze('UnsupportedClassVersionError: Main\n'
+                              'compiled for class file version 69.0, runtime supports up to 65.0')
+        self.assertIn('Java 25', result['suggestion'])
+        result = self.analyze("Mod 'Example' (example) 1.2.3+mc1.21 requires fabric-api")
+        self.assertEqual(result['category'], 'mod_conflict')
+
     def test_specific_mod_and_memory_errors(self):
         self.assertEqual(self.analyze("Mod 'Example' (example) requires fabric-api")['category'], 'mod_conflict')
         self.assertEqual(self.analyze('java.lang.OutOfMemoryError: Java heap space')['category'], 'oom')
@@ -221,6 +228,9 @@ class RepairTests(unittest.TestCase):
                               'crash-reports/crash-large.txt')
         self.assertEqual(result['category'], 'oom')
         self.assertLessEqual(len(result['raw_snippet']), 60000)
+        self.assertLessEqual(len(result['full_log']), 60000)
+        self.assertIn('OutOfMemoryError', result['raw_snippet'])
+        self.assertIn('OutOfMemoryError', result['full_log'])
         self.assertTrue(result['full_log'].endswith('end'))
 
     def test_reset_preserves_original_on_backup_or_write_failure(self):

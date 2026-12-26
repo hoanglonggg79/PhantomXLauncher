@@ -16,7 +16,6 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from sidecar.services.core_service import get_core
 from sidecar.services.tasks import TaskContext
 from sidecar.utils.file_ops import safe_file_operation
 
@@ -804,7 +803,7 @@ def install_mod_task(
     ctx.check_cancelled()
 
     logger.info(f"Downloading mod from {download_url} to {target_file}")
-    ctx.log(f"Connecting to download server…")
+    ctx.log("Connecting to download server…")
 
     headers = {"User-Agent": USER_AGENT}
     if source == "curseforge":

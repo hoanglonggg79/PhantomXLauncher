@@ -73,7 +73,7 @@ class MinecraftMixin:
         _apply_mcll_resilience()
 
         if cb_log:
-            cb_log(f"📦 Đang cài đặt Minecraft {version_id}…")
+            cb_log(f"Đang cài đặt Minecraft {version_id}…")
 
         # Seed the version JSON ourselves. mcll only fetches the manifest when
         # this file is missing, and its fetch is a bare requests.get() with no
@@ -83,7 +83,7 @@ class MinecraftMixin:
         if ensure_version_json(version_id, game_dir) is None:
             logger.error(f"install_vanilla: cannot obtain version JSON for {version_id}")
             if cb_log:
-                cb_log(f"❌ {MOJANG_UNREACHABLE_HINT}")
+                cb_log(f"{MOJANG_UNREACHABLE_HINT}")
             return False
 
         def _cb(current, maximum, label):
@@ -114,8 +114,8 @@ class MinecraftMixin:
                 # 1s/2s was far too short to outlive any real network hiccup.
                 delay = min(3 * attempt, 15)
                 if cb_log:
-                    cb_log(f"⚠️ Lỗi khi tải (lần {attempt}/{INSTALL_ATTEMPTS}): {last_error}")
-                    cb_log(f"🔄 Đang thử lại sau {delay}s…")
+                    cb_log(f"Lỗi khi tải (lần {attempt}/{INSTALL_ATTEMPTS}): {last_error}")
+                    cb_log(f"Đang thử lại sau {delay}s…")
                 time.sleep(delay)
 
         if last_error is None:
@@ -123,5 +123,5 @@ class MinecraftMixin:
 
         logger.error(f"install_vanilla failed after {INSTALL_ATTEMPTS} attempts: {last_error}")
         if cb_log:
-            cb_log(f"❌ Lỗi cài đặt: {last_error}")
+            cb_log(f"Lỗi cài đặt: {last_error}")
         return False

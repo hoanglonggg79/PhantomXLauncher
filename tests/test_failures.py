@@ -44,6 +44,13 @@ class FailureTests(unittest.TestCase):
         core_service.save_settings({'ram': 4096})
         self.assertEqual(core_service.load_config_raw(), {'legacy': 42, 'ram': 4096})
 
+    def test_external_log_filters_sequences_without_losing_version_or_accents(self):
+        events = bus.EventBus()
+        symbols = '\U0001f1fb\U0001f1f3\U0001f469\U0001f3fd\u200d\U0001f4bb1\ufe0f\u20e3\u26a0\ufe0f'
+        with patch.object(events, '_emit') as emit:
+            events.emit_log('test', f'{symbols}Lỗi #42: Java 25, MC 26.1')
+        self.assertEqual(emit.call_args.args[1].message, 'Lỗi #42: Java 25, MC 26.1')
+
     def test_full_event_queue_keeps_completion(self):
         queue = asyncio.Queue(maxsize=1)
         queue.put_nowait('progress')

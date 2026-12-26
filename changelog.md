@@ -18,3 +18,11 @@
 + Fixed modpack installs reporting success when required mods failed to download
 + Improved error reporting and protected settings and downloads from failed writes
 + Fixed cleanup removing unrelated files and world locks
++ Replaced launcher emoji with Lucide icons and removed emoji from console output, copied crash reports and marketplace text
++ Preserved the cause in large crash reports and recognized wrapped Java errors and versioned Fabric dependencies
++ Aligned the Java status API with the configured runtime shown in diagnostics
++ Protected busy instances during rename, deletion and cloning, and rolled back failed renames
++ Hid unfinished modpack staging folders from the instance library
++ Fixed stale Supporter status in bug reports
++ Updated setup instructions and made local Nuitka builds read version.txt
++ Added regression tests and run them before packaging Windows releases

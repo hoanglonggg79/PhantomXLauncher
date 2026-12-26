@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { api, describeError, initApiClient } from '@/lib/api'
 import { getSidecarInfo, hideLauncher, showLauncher } from '@/lib/sidecar'
 import { subscribeTask } from '@/lib/sse'
+import { plainText } from '@/lib/utils'
 import { useElybyAuthStore } from '@/store/elyby-auth-store'
 import { useSupporterStore } from '@/store/supporter-store'
 import type {
@@ -251,7 +252,7 @@ export const useAppStore = create<AppState>((set, get) => {
     set((state) => {
       const task = state.tasks[id]
       if (!task) return state
-      const logs = [...task.logs, { id: ++logSeq, level, message, timestamp }]
+      const logs = [...task.logs, { id: ++logSeq, level, message: plainText(message), timestamp }]
       return {
         tasks: {
           ...state.tasks,
@@ -281,7 +282,7 @@ export const useAppStore = create<AppState>((set, get) => {
           id: taskId,
           kind,
           instanceName,
-          label,
+          label: plainText(label),
           current: 0,
           total: 0,
           running: true,
@@ -298,7 +299,7 @@ export const useAppStore = create<AppState>((set, get) => {
         patchTask(taskId, {
           current: event.current,
           total: event.total,
-          label: event.label || label,
+          label: plainText(event.label || label),
         })
         if (kind === 'launch' && event.current >= 3 && get().settings?.close_on_launch) {
           void hideLauncher()
@@ -1155,7 +1156,7 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     updateDiscordStatus: async (status, instanceName, loader, mcVersion) => {
-      const isSupporter = useSupporterStore.getState().isSupporter
+      const isSupporter = useSupporterStore.getState().status?.active === true
       void api.updateDiscordRpc({
         status,
         instance_name: instanceName,

@@ -32,7 +32,7 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
         import ctypes
         if ctypes.windll.shell32.IsUserAnAdmin():
             if cb_log:
-                cb_log("⚡ Đã có quyền Administrator — Vui lòng chờ cài đặt...")
+                cb_log("Đã có quyền Administrator — Vui lòng chờ cài đặt...")
             r = subprocess.run(
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", command],
                 capture_output=True, text=True, timeout=900,
@@ -43,7 +43,7 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
             return r.returncode, out
 
         if cb_log:
-            cb_log("🔐 Yêu cầu quyền Administrator… (Cửa sổ UAC sẽ xuất hiện) - Vui lòng cho phép UAC và chờ cài đặt")
+            cb_log("Yêu cầu quyền Administrator… (Cửa sổ UAC sẽ xuất hiện) - Vui lòng cho phép UAC và chờ cài đặt")
 
         class _SHELLEXECUTEINFO(ctypes.Structure):
             _fields_ = [
@@ -79,10 +79,10 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
             err = ctypes.GetLastError() or -1
             if err == 1223:
                 if cb_log:
-                    cb_log("❌ UAC bị hủy — không cài đặt được Java.")
+                    cb_log("UAC bị hủy — không cài đặt được Java.")
                 return 1223, "UAC cancelled by user"
             if cb_log:
-                cb_log(f"❌ ShellExecuteExW thất bại (mã {err}).")
+                cb_log(f"ShellExecuteExW thất bại (mã {err}).")
             return err, f"ShellExecuteExW failed with code {err}"
 
         hProc = sei.hProcess
@@ -103,7 +103,7 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
     except (OSError, subprocess.SubprocessError) as e:
         logger.error(f"run_powershell_elevated_silent failed: {e}")
         if cb_log:
-            cb_log(f"❌ Lỗi khi chạy PowerShell nâng cao: {e}")
+            cb_log(f"Lỗi khi chạy PowerShell nâng cao: {e}")
         return -1, str(e)
 
 

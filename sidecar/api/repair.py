@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
 
 from sidecar.api.instances import _fail
 from sidecar.services import repair

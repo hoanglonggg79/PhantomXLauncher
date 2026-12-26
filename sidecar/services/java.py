@@ -13,11 +13,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger
 
-from scr.versions import JAVA_VERSION_MATRIX, required_java_for_mc
+from scr.versions import required_java_for_mc
 
 from sidecar.services.tasks import TaskCancelled, TaskContext, start_task
 from sidecar.utils.path_resolver import get_runtimes_dir
-from sidecar.utils.file_ops import safe_rmtree, safe_write_text
+from sidecar.utils.file_ops import safe_rmtree
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -627,7 +627,7 @@ def download_java(major: int) -> str:
         asset = _fetch_adoptium_asset(major)
         if asset is None:
             ctx.log(
-                "⚠️ Adoptium API unreachable — resolving the build from a mirror index…",
+                "Adoptium API unreachable — resolving the build from a mirror index…",
                 level="warning",
             )
             asset = _fetch_mirror_asset(major)
@@ -660,10 +660,10 @@ def download_java(major: int) -> str:
             except OSError:
                 pass
 
-            ctx.log(f"⬇️ Nguồn {idx}/{len(sources)}: {label}")
+            ctx.log(f"Nguồn {idx}/{len(sources)}: {label}")
             try:
                 downloaded = _download_to_file(url, archive_path, ctx, total_bytes)
-                ctx.log(f"✅ Tải xong từ {label} ({downloaded // (1024*1024)} MB)")
+                ctx.log(f"Tải xong từ {label} ({downloaded // (1024*1024)} MB)")
                 break
             except TaskCancelled:
                 archive_path.unlink(missing_ok=True)
@@ -671,7 +671,7 @@ def download_java(major: int) -> str:
             except OSError as e:
                 last_error = f"{label}: {e}"
                 logger.warning(f"Java {major} download source failed — {last_error}")
-                ctx.log(f"⚠️ {label} thất bại ({e}) — thử nguồn khác…", level="warning")
+                ctx.log(f"{label} thất bại ({e}) — thử nguồn khác…", level="warning")
         else:
             try:
                 archive_path.unlink(missing_ok=True)

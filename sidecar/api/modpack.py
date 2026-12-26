@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
 import uuid
 import zipfile
 from typing import Any, Dict, Optional

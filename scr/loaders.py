@@ -46,7 +46,7 @@ class LoaderMixin:
                     "letting minecraft-launcher-lib pick its own latest"
                 )
             if cb_log:
-                cb_log(f"🧵 Đang cài Fabric {lv or 'latest'} cho phiên bản {mc_version}…")
+                cb_log(f"Đang cài Fabric {lv or 'latest'} cho phiên bản {mc_version}…")
             jp = java_path.strip() or None
             if jp and jp.lower().endswith("javaw.exe"):
                 jp = jp[:-9] + "java.exe"
@@ -63,14 +63,14 @@ class LoaderMixin:
                 if cb_log:
                     # Single argument on purpose: the legacy PyQt path passes
                     # `signal.emit`, which takes exactly one str.
-                    cb_log(f"❌ Không thấy profile fabric-loader-{lv}-{mc_version} sau khi cài.")
+                    cb_log(f"Không thấy profile fabric-loader-{lv}-{mc_version} sau khi cài.")
                 return False
             self._install_state.fabric_version = lv
             return True
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.exception(f"install_fabric: {e}")
             if cb_log:
-                cb_log(f"❌ Lỗi cài đặt Fabric: {e}")
+                cb_log(f"Lỗi cài đặt Fabric: {e}")
             return False
 
     def resolve_fabric_loader(self, mc_version: str) -> str:
@@ -109,7 +109,7 @@ class LoaderMixin:
     ) -> bool:
         try:
             if cb_log:
-                cb_log(f"⚙️  Đang cài Forge {forge_version} cho phiên bản {mc_version}…")
+                cb_log(f"Đang cài Forge {forge_version} cho phiên bản {mc_version}…")
             version_str = f"{mc_version}-{forge_version}" if forge_version else mc_version
             mcll.forge.install_forge_version(version_str, game_dir, java=java_path)
             logger.info(f"Forge đã được cài đặt: {version_str}")
@@ -117,7 +117,7 @@ class LoaderMixin:
         except PermissionError as pe:
             logger.warning(f"install_forge PermissionError (retrying): {pe}")
             if cb_log:
-                cb_log(f"⚠️  Lỗi quyền — đang thử lại trong 2 giây…")
+                cb_log("Lỗi quyền — đang thử lại trong 2 giây…")
             time.sleep(2)
             try:
                 mcll.forge.install_forge_version(version_str, game_dir, java=java_path)
@@ -126,12 +126,12 @@ class LoaderMixin:
             except (OSError, RuntimeError, subprocess.SubprocessError) as e2:
                 logger.error(f"install_forge retry failed: {e2}")
                 if cb_log:
-                    cb_log(f"❌ Forge lỗi (thử lại): {e2}")
+                    cb_log(f"Forge lỗi (thử lại): {e2}")
                 return False
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.error(f"install_forge: {e}")
             if cb_log:
-                cb_log(f"❌ Forge lỗi: {e}")
+                cb_log(f"Forge lỗi: {e}")
             return False
 
     def get_fabric_loaders(self, mc_version: str) -> list:
@@ -168,7 +168,7 @@ class LoaderMixin:
     ) -> bool:
         try:
             if cb_log:
-                cb_log(f"🪡 Đang cài đặt Quilt {loader_version or 'latest'} cho phiên bản {mc_version}…")
+                cb_log(f"Đang cài đặt Quilt {loader_version or 'latest'} cho phiên bản {mc_version}…")
             lv = loader_version.strip() or None
             jp = java_path.strip() or None
             if jp and jp.lower().endswith("javaw.exe"):
@@ -183,7 +183,7 @@ class LoaderMixin:
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.error(f"install_quilt failed: {e}")
             if cb_log:
-                cb_log(f"❌ Quilt lỗi: {e}")
+                cb_log(f"Quilt lỗi: {e}")
             return False
 
     def install_neoforge(
@@ -208,14 +208,14 @@ class LoaderMixin:
 
         try:
             if cb_log:
-                cb_log(f"⚙️  Đang cài đặt NeoForge {neoforge_version} cho phiên bản {mc_version}…")
+                cb_log(f"Đang cài đặt NeoForge {neoforge_version} cho phiên bản {mc_version}…")
             install()
             logger.info(f"NeoForge đã được cài đặt: {full_neoforge}")
             return True
         except PermissionError as pe:
             logger.warning(f"install_neoforge PermissionError (retrying): {pe}")
             if cb_log:
-                cb_log(f"⚠️  Lỗi quyền — đang thử lại trong 2 giây…")
+                cb_log("Lỗi quyền — đang thử lại trong 2 giây…")
             time.sleep(2)
             try:
                 install()
@@ -223,10 +223,10 @@ class LoaderMixin:
             except (OSError, RuntimeError, subprocess.SubprocessError) as e2:
                 logger.error(f"install_neoforge retry: {e2}")
                 if cb_log:
-                    cb_log(f"❌ NeoForge error (retry): {e2}")
+                    cb_log(f"NeoForge error (retry): {e2}")
                 return False
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.error(f"install_neoforge failed: {e}")
             if cb_log:
-                cb_log(f"❌ NeoForge lỗi: {e}")
+                cb_log(f"NeoForge lỗi: {e}")
             return False

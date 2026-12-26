@@ -16,7 +16,6 @@ import platform
 import subprocess
 import winreg
 from functools import lru_cache
-from typing import Optional
 
 from loguru import logger
 

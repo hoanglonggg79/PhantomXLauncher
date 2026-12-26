@@ -28,7 +28,7 @@ import { openExternalUrl } from '@/lib/sidecar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MarketplaceGalleryImage } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, plainText } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
 
 export function ModDetailModal() {
@@ -149,7 +149,7 @@ export function ModDetailModal() {
                   <div className="group relative size-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
                     <img
                       src={showRawIcon && project.raw_icon_url ? project.raw_icon_url : project.icon_url || '/icon.png'}
-                      alt={project.title}
+                      alt={plainText(project.title)}
                       className="size-full rounded-lg object-contain"
                       onError={(e) => {
                         ;(e.target as HTMLImageElement).src = '/icon.png'
@@ -170,7 +170,7 @@ export function ModDetailModal() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <DialogTitle className="truncate text-lg font-bold text-ink">
-                        {project.title}
+                        {plainText(project.title)}
                       </DialogTitle>
                       <Badge
                         variant={project.source === 'modrinth' ? 'accent' : 'warn'}
@@ -181,13 +181,13 @@ export function ModDetailModal() {
                     </div>
 
                     <p className="mt-1 line-clamp-2 text-xs text-muted">
-                      {project.description}
+                      {plainText(project.description)}
                     </p>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-muted">
                       <span className="flex items-center gap-1">
                         <Package className="size-3.5 text-accent" />
-                        Tác giả: <strong className="text-ink">{project.author}</strong>
+                        Tác giả: <strong className="text-ink">{plainText(project.author)}</strong>
                       </span>
                       <span className="flex items-center gap-1">
                         <Download className="size-3.5 text-neon" />
@@ -237,7 +237,7 @@ export function ModDetailModal() {
                       <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
                         <img
                           src={images[activeImageIndex]?.url || images[activeImageIndex]?.raw_url}
-                          alt={images[activeImageIndex]?.title || 'Screenshot'}
+                          alt={plainText(images[activeImageIndex]?.title) || 'Screenshot'}
                           className="size-full cursor-pointer object-contain transition-transform hover:scale-[1.01]"
                           onClick={() => setLightboxImage(images[activeImageIndex])}
                         />
@@ -267,7 +267,7 @@ export function ModDetailModal() {
 
                         {images[activeImageIndex]?.title && (
                           <div className="absolute right-0 bottom-0 left-0 bg-gradient-to-t from-black/80 to-transparent p-3 text-xs text-white">
-                            {images[activeImageIndex]?.title}
+                            {plainText(images[activeImageIndex]?.title)}
                           </div>
                         )}
                       </div>
@@ -289,7 +289,7 @@ export function ModDetailModal() {
                             >
                               <img
                                 src={img.url}
-                                alt={img.title || `Thumbnail ${idx}`}
+                                alt={plainText(img.title) || `Thumbnail ${idx}`}
                                 className="size-full object-cover"
                               />
                             </button>
@@ -378,7 +378,7 @@ export function ModDetailModal() {
                                   const sizeMb = f ? (f.size / (1024 * 1024)).toFixed(1) : '0'
                                   return (
                                     <SelectItem key={ver.id} value={ver.id} className="text-xs">
-                                      {ver.name || ver.version_number} ({ver.loaders.join(', ')}) · {sizeMb}MB
+                                      {plainText(ver.name || ver.version_number)} ({ver.loaders.join(', ')}) · {sizeMb}MB
                                     </SelectItem>
                                   )
                                 })}
@@ -407,7 +407,7 @@ export function ModDetailModal() {
                         Giới thiệu chi tiết
                       </h4>
                       <div className="rounded-xl border border-white/5 bg-slate-900/60 p-4 text-xs text-ink/80 leading-relaxed whitespace-pre-wrap font-sans">
-                        {project.body.slice(0, 3000)}
+                        {plainText(project.body.slice(0, 3000))}
                         {project.body.length > 3000 && '…'}
                       </div>
                     </div>
@@ -499,7 +499,7 @@ export function ModDetailModal() {
 
             <img
               src={lightboxImage.raw_url || lightboxImage.url}
-              alt={lightboxImage.title || 'Fullscreen Preview'}
+              alt={plainText(lightboxImage.title) || 'Fullscreen Preview'}
               className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain shadow-2xl transition-transform"
               onClick={(e) => e.stopPropagation()}
             />
@@ -509,7 +509,7 @@ export function ModDetailModal() {
                 className="mt-3 max-w-lg rounded-lg bg-black/70 px-4 py-1.5 text-center text-xs text-white/90 backdrop-blur"
                 onClick={(e) => e.stopPropagation()}
               >
-                {lightboxImage.title}
+                {plainText(lightboxImage.title)}
               </div>
             )}
           </div>,
