@@ -1,0 +1,53 @@
+# Automatically generated release notes configuration.
+# Docs: https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes#configuring-automatically-generated-release-notes
+#
+# How to use: when drafting a new release on GitHub, click "Generate release notes"
+# and merged pull requests are grouped under the categories below by label.
+# PRs without any matching label fall into the last "*" catch-all category.
+# To keep a PR out of the notes entirely, label it "ignore-for-release".
+#
+# Suggested labels: breaking-change, enhancement, feature, improvement,
+# bug, fix, performance, security, dependencies, documentation, tests, internal
+
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - no-changelog
+  categories:
+    - title: Breaking Changes
+      labels:
+        - breaking-change
+        - semver-major
+    - title: New Features
+      labels:
+        - enhancement
+        - feature
+        - semver-minor
+    - title: Improvements
+      labels:
+        - improvement
+        - performance
+        - refactor
+    - title: Bug Fixes
+      labels:
+        - bug
+        - fix
+        - regression
+    - title: Security
+      labels:
+        - security
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: Maintenance
+      labels:
+        - maintenance
+        - chore
+        - ci
+        - build
+        - documentation
+        - tests
+    - title: Other Changes
+      labels:
+        - "*"
