@@ -57,8 +57,8 @@ export function AccountPill() {
             type="button"
             className={cn(
               'flex h-8 items-center gap-2 rounded-full border px-2.5 pr-3',
-              'border-neon/40 bg-white/[0.06] backdrop-blur-md transition-all',
-              'hover:border-neon/70 hover:bg-white/[0.1] hover:shadow-[0_0_12px_rgba(0,242,254,0.25)]',
+              'border-white/15 bg-white/[0.06] transition-colors',
+              'hover:border-accent/50 hover:bg-white/[0.1]',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon/50'
             )}
             aria-label="Tài khoản"

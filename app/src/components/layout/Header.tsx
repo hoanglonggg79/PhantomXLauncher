@@ -10,10 +10,10 @@ import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
 
 const TITLES: Record<string, { title: string; subtitle: string }> = {
-  instances: { title: 'Instances', subtitle: 'Quản lý và khởi chạy Minecraft profiles của bạn' },
+  instances: { title: 'Trang chủ', subtitle: '' },
   marketplace: { title: 'Chợ Mod', subtitle: 'Tìm kiếm, xem ảnh và cài đặt mod từ Modrinth & CurseForge' },
-  settings: { title: 'Settings', subtitle: 'Java, Cài đặt, bộ nhớ và hành vi khởi chạy' },
-  about: { title: 'About', subtitle: 'Thông tin về Launcher và vị trí lưu trữ' },
+  settings: { title: 'Cài đặt', subtitle: 'Giao diện, tài khoản và cấu hình game' },
+  about: { title: 'Giới thiệu', subtitle: 'Thông tin launcher và vị trí lưu trữ' },
 }
 
 export function Header({ actions }: { actions?: ReactNode }) {
@@ -29,9 +29,9 @@ export function Header({ actions }: { actions?: ReactNode }) {
   const meta = TITLES[screen] ?? TITLES.instances
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 bg-white/[0.04] px-6 backdrop-blur-md">
+    <header className="glass-toolbar flex h-[72px] shrink-0 items-center gap-3 px-6">
       <div className="min-w-0">
-        <h1 className="truncate text-base font-semibold tracking-tight">{meta.title}</h1>
+        <h1 className="truncate text-lg font-semibold tracking-tight">{meta.title}</h1>
         <p className="truncate text-xs text-muted">{meta.subtitle}</p>
       </div>
 
@@ -58,14 +58,13 @@ export function Header({ actions }: { actions?: ReactNode }) {
         <AccountPill />
 
         <Button
-          variant="outline"
-          size="sm"
+          variant="ghost"
+          size="icon-sm"
           onClick={() => setBugReportOpen(true)}
-          className="h-8 gap-1.5 border-rose-500/30 text-xs text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
+          title="Báo lỗi" aria-label="Báo lỗi"
           id="btn-report-bug"
         >
-          <Bug className="size-3.5 text-rose-400" />
-          <span>Report lỗi</span>
+          <Bug />
         </Button>
 
         <Tooltip>

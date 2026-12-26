@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2, RefreshCw, Sparkles, Terminal } from 'lucide-react'
+import { AlertTriangle, Loader2, RefreshCw, Zap, Terminal } from 'lucide-react'
 import { motion } from 'framer-motion'
 
 import { Button } from '@/components/ui/button'
@@ -13,35 +13,16 @@ export function ConnectionGate() {
   const appVersion = useAppStore((s) => s.info?.app_version)
 
   return (
-    <div className="relative grid h-full place-items-center overflow-hidden bg-void px-6">
-      {/* Cyberpunk ambient neon glows */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-32 -left-20 size-[32rem] rounded-full bg-accent/20 blur-[140px]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-32 -right-20 size-[30rem] rounded-full bg-neon/20 blur-[150px]"
-      />
-
+    <div className="relative grid size-full place-items-center overflow-hidden px-6">
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.98 }}
         transition={{ duration: 0.3 }}
-        className="relative z-10 flex w-full max-w-md flex-col items-center gap-6 text-center"
+        className="glass-card relative z-10 flex w-full max-w-md flex-col items-center gap-6 rounded-3xl border p-8 text-center"
       >
-        {/* Animated Cyberpunk Core Icon */}
-        <div className="relative grid size-20 place-items-center rounded-3xl border border-white/15 bg-white/[0.05] shadow-[0_0_30px_rgba(16,185,129,0.2)] backdrop-blur-xl">
-          <div className="relative">
-            <Sparkles className="size-9 text-accent drop-shadow-[0_0_12px_rgba(16,185,129,0.8)]" />
-          </div>
-          {connection === 'connecting' && (
-            <>
-              <span className="absolute inset-0 animate-pulse-ring rounded-3xl border border-accent/50" />
-              <span className="absolute -inset-1 animate-pulse rounded-3xl border border-neon/30 opacity-75" />
-            </>
-          )}
+        <div className="grid size-14 place-items-center rounded-2xl bg-accent text-void-deep">
+          <Zap className="size-7 fill-current" />
         </div>
 
         {connection === 'connecting' ? (
@@ -49,19 +30,18 @@ export function ConnectionGate() {
             <div>
               <div className="flex items-center justify-center gap-2">
                 <span className="text-xs font-mono tracking-widest text-accent uppercase">
-                  PHANTOMX OS // v{appVersion ?? '1.2.3'}
+                  PhantomX · v{appVersion ?? '1.2.3'}
                 </span>
               </div>
               <h1 className="mt-1 text-xl font-bold tracking-tight text-white drop-shadow-sm">
-                Initializing Core Engines
+                Đang khởi động launcher
               </h1>
             </div>
 
-            {/* Cyberpunk Progress Bar */}
             <div className="w-full space-y-2">
-              <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/10 p-0.5 backdrop-blur-md">
+              <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/10">
                 <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-accent via-emerald-400 to-neon shadow-[0_0_12px_rgba(16,185,129,0.8)]"
+                  className="h-full rounded-full bg-accent"
                   initial={{ width: '10%' }}
                   animate={{ width: `${Math.max(10, Math.min(100, startupProgress))}%` }}
                   transition={{ ease: 'easeOut', duration: 0.25 }}

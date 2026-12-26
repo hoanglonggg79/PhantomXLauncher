@@ -144,7 +144,7 @@ export function CreateInstanceDialog() {
       <DialogTrigger asChild>
         <Button variant="play" size="sm">
           <Plus className="size-4" />
-          New instance
+          Tạo instance
         </Button>
       </DialogTrigger>
 

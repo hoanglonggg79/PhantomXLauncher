@@ -44,7 +44,7 @@ export function TaskConsole() {
         animate={{ opacity: 1, transform: 'translateY(0px)' }}
         exit={{ opacity: 0, transform: 'translateY(12px)' }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        className="shrink-0 border-t border-white/10 bg-white/[0.04] backdrop-blur-md"
+        className="glass-rail shrink-0 border-t border-white/10"
       >
         <div className="flex items-center gap-2 px-4 py-2">
           {task.running ? (

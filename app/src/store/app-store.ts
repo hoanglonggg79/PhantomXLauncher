@@ -65,6 +65,8 @@ interface AppState {
   sidecar: SidecarInfo | null
   screen: Screen
   instances: Instance[]
+  selectedInstance: string
+  selectInstance: (name: string) => void
   instancesLoading: boolean
   versions: MinecraftVersion[]
   latestRelease: string
@@ -420,6 +422,8 @@ export const useAppStore = create<AppState>((set, get) => {
     sidecar: null,
     screen: 'instances',
     instances: [],
+    selectedInstance: '',
+    selectInstance: (selectedInstance) => set({ selectedInstance }),
     instancesLoading: false,
     versions: [],
     latestRelease: '',
@@ -603,7 +607,7 @@ export const useAppStore = create<AppState>((set, get) => {
       try {
         const handle = await api.createInstance(payload)
         track(handle.task_id, 'install', handle.instance.name, 'Preparing install')
-        set((state) => ({ instances: [...state.instances, handle.instance] }))
+        set((state) => ({ instances: [...state.instances, handle.instance], selectedInstance: handle.instance.name }))
         return true
       } catch (error) {
         set({ notice: { tone: 'error', message: describeError(error) } })

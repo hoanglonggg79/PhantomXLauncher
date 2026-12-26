@@ -112,7 +112,7 @@ export function MarketplaceView() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Top Segmented Navigation: Mods vs Modpacks */}
-      <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.015] px-6 py-2.5">
+      <div className="glass-toolbar flex items-center justify-between border-b border-white/10 px-6 py-2.5">
         <div className="flex items-center gap-1.5 p-1 bg-surface-muted/50 rounded-lg border border-border/40">
           <button
             type="button"
@@ -156,7 +156,7 @@ export function MarketplaceView() {
       ) : (
         <>
           {/* Search and Filters Header */}
-          <div className="border-b border-white/10 bg-white/[0.02] p-6 pb-4">
+          <div className="glass-toolbar border-b border-white/10 p-6 pb-4">
 
             {/* Source Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
@@ -292,7 +292,7 @@ export function MarketplaceView() {
                   <Card
                     key={`${mod.source}-${mod.id}`}
                     onClick={() => void openDetail(mod.source, mod.id)}
-                    className="group relative cursor-pointer overflow-hidden border-white/10 bg-white/[0.03] transition-all hover:-translate-y-0.5 hover:border-accent/40 hover:bg-white/[0.06] hover:shadow-lg"
+                    className="group relative cursor-pointer overflow-hidden transition-transform hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg"
                   >
                     <CardContent className="flex flex-col gap-3 p-4">
                       <div className="flex items-start gap-3">

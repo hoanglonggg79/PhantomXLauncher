@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 @theme {
-  --color-void: #0b0f19;
-  --color-void-deep: #090d16;
+  --color-void: #101a1e;
+  --color-void-deep: #091316;
   --color-console: #050811;
 
-  --color-accent: #10b981;
-  --color-accent-bright: #34d399;
-  --color-neon: #00f2fe;
+  --color-accent: #70e0ae;
+  --color-accent-foreground: #092118;
+  --color-accent-bright: #93efc7;
+  --color-neon: #95dfdd;
 
   --color-ink: #f8fafc;
-  --color-muted: #94a3b8;
+  --color-muted: #c0cfcd;
 
   --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
@@ -90,6 +91,47 @@
     outline-offset: 2px;
   }
 }
+
+.scenery {
+  background: linear-gradient(140deg, var(--color-void), var(--color-void-deep));
+}
+
+.scenery::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, #04151966, #06192126 70%), linear-gradient(0deg, #06131988, transparent 65%);
+}
+
+[data-screen="instances"] .scenery::after {
+  background: linear-gradient(25deg, #031218e0, #04141c42 44%, transparent 75%), linear-gradient(#05111c88, transparent 24%);
+}
+
+.scenery-enter { animation: overlay-in 450ms ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+  .scenery-enter { animation-duration: 1ms; }
+}
+
+.glass-rail, .glass-toolbar, .glass-card {
+  background-color: rgb(9 19 22 / var(--panel-alpha, .68));
+  background-color: color-mix(in srgb, var(--color-void-deep) calc(var(--panel-alpha, .68) * 100%), transparent);
+  backdrop-filter: var(--glass-filter, none);
+}
+.glass-rail {
+  background-color: color-mix(in srgb, var(--color-void-deep) calc(var(--panel-alpha, .68) * 100% + 9%), transparent);
+}
+.glass-card { box-shadow: 0 10px 28px #020b101a; }
+[data-screen="instances"] .glass-toolbar { background: none; backdrop-filter: none; text-shadow: 0 1px 6px #0009; }
+[data-screen="instances"] .glass-toolbar > div:last-child {
+  background: #06171d87;
+  border: 1px solid #ffffff18;
+  border-radius: 14px;
+  padding: 6px;
+  backdrop-filter: var(--glass-filter);
+  text-shadow: none;
+}
+.featured-instance .instance-actions button { height: 44px; font-size: 14px; border-radius: 12px; }
+.featured-instance .instance-actions button:last-child { width: 44px; }
 
 /* ── Supporter Badge Animations ─────────────────────────────────────────── */
 

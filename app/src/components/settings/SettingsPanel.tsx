@@ -9,6 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { AccountSection } from '@/components/settings/AccountSection'
+import { AppearanceSection } from '@/components/settings/AppearanceSection'
 import { JavaManagerSection } from '@/components/settings/JavaManagerSection'
 import type { SettingsPatch } from '@/lib/types'
 import { useAppStore } from '@/store/app-store'
@@ -82,6 +83,7 @@ export function SettingsPanel() {
   return (
     <ScrollArea className="flex-1">
       <div className="mx-auto grid max-w-2xl gap-4 px-6 py-5">
+        <AppearanceSection />
         <AccountSection />
 
         <Card>

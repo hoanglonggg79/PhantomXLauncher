@@ -36,7 +36,7 @@ const LOADER_TONE: Record<string, 'neon' | 'muted'> = {
   vanilla: 'muted',
 }
 
-export function InstanceCard({ instance, index }: { instance: Instance; index: number }) {
+export function InstanceCard({ instance, index, featured }: { instance: Instance; index: number; featured: boolean }) {
   const launchInstance = useAppStore((s) => s.launchInstance)
   const resumeInstall = useAppStore((s) => s.repairInstance)
   const stopInstance = useAppStore((s) => s.stopInstance)
@@ -58,14 +58,15 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
         animate={{ opacity: 1, transform: 'translateY(0px)' }}
         transition={{ duration: 0.22, delay: Math.min(index * 0.035, 0.3), ease: 'easeOut' }}
         className={cn(
-          'group flex flex-col gap-3 rounded-xl border border-white/5 bg-slate-900/80 p-4 transition-colors hover:border-white/15',
+          'glass-card group flex flex-col gap-3 rounded-2xl border border-white/10 p-4 transition-colors hover:border-white/20',
+          featured && 'featured-instance gap-4 p-5',
           instance.running && 'border-accent/30'
         )}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="truncate text-sm font-semibold text-ink" title={instance.name}>
+              <h3 className={cn('truncate font-semibold text-ink', featured ? 'text-2xl tracking-tight' : 'text-base')} title={instance.name}>
                 {instance.name}
               </h3>
               {instance.running && (
@@ -75,7 +76,7 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
             <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
               <Clock className="size-3" />
               {formatDate(instance.last_played)}
-              {instance.play_count > 0 && <span>· {instance.play_count} launches</span>}
+              {instance.play_count > 0 && <span>· {instance.play_count} lần chơi</span>}
             </div>
           </div>
 
@@ -175,7 +176,7 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
           {!instance.installed && <Badge variant="warn">Cài đặt chưa hoàn tất</Badge>}
         </div>
 
-        <div className="mt-auto flex items-center gap-2 pt-1">
+        <div className="instance-actions mt-auto flex items-center gap-2 pt-1">
           {instance.running ? (
             <Button
               variant="danger"
@@ -184,7 +185,7 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
               onClick={() => void stopInstance(instance.name)}
             >
               <Square className="size-3.5" />
-              Stop
+              Dừng
             </Button>
           ) : (
             <Button
@@ -195,7 +196,7 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
               onClick={() => void (instance.installed ? launchInstance : resumeInstall)(instance.name)}
             >
               <Play className="size-3.5" />
-              {busy ? 'Đang xử lý…' : instance.installed ? 'Play' : 'Tiếp tục cài đặt'}
+              {busy ? 'Đang xử lý…' : instance.installed ? 'Chơi ngay' : 'Tiếp tục cài đặt'}
             </Button>
           )}
 
