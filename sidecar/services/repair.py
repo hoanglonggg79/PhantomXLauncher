@@ -24,7 +24,7 @@ from sidecar.utils import file_ops, path_resolver
 
 MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 # Asset object base — honours the same mirror override as the installer
-# (scr/core.py: ASSET_MIRROR / PHANTOMX_ASSET_MIRROR) so repair downloads from
+# (scr/downloads.py: ASSET_MIRROR / PHANTOMX_ASSET_MIRROR) so repair downloads from
 # the same source the install used.
 _ASSET_MIRROR = os.environ.get("PHANTOMX_ASSET_MIRROR", "").strip().rstrip("/")
 ASSETS_BASE = f"{_ASSET_MIRROR}/assets" if _ASSET_MIRROR else "https://resources.download.minecraft.net"

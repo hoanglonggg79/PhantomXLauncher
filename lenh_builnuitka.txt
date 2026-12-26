@@ -22,7 +22,7 @@ python -m nuitka `
   --include-package=sse_starlette `
   --include-package-data=certifi `
   --include-package-data=minecraft_launcher_lib `
-  --windows-icon-from-ico=icon_sidecar.ico `
+  --windows-icon-from-ico=icon.ico `
   --windows-company-name="PhantomX Team" `
   --windows-product-name="PhantomX Sidecar" `
   --windows-file-description="PhantomX Core Backend Service" `

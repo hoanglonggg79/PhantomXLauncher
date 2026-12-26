@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -226,8 +227,16 @@ def safe_write_text(
 
     def _write(*_args: Any, **_kwargs: Any) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(target.suffix + ".tmp")
-        tmp.write_text(content, encoding=encoding)
-        os.replace(tmp, target)
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding=encoding, dir=target.parent, suffix=".tmp", delete=False
+            ) as stream:
+                tmp = Path(stream.name)
+                stream.write(content)
+            os.replace(tmp, target)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
     return safe_file_operation(_write, label=label, path=target, missing_ok=False, **kw)

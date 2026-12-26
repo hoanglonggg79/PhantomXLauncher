@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger
 
+from scr.versions import resolve_launch_version
+
 from sidecar.services.core_service import get_core, get_manager, load_settings
 from sidecar.services.tasks import TaskCancelled, TaskContext, start_task
 from sidecar.utils.file_ops import (
@@ -353,45 +355,6 @@ def _install_files(ctx: TaskContext, inst) -> Dict[str, Any]:
     check_files(ctx, inst)
     ctx.log(f"'{inst.name}' is ready to play")
     return {"instance": serialize(inst)}
-
-
-def resolve_launch_version(inst) -> str:
-    """
-    Pick the modded version folder the loader installer produced, mirroring the
-    resolution the legacy launcher does before building the command.
-    """
-    versions_dir = Path(inst.game_dir) / "versions"
-    if not versions_dir.exists():
-        return inst.version_id
-
-    if inst.loader in ("fabric", "forge", "quilt", "neoforge"):
-        keyword = inst.loader.lower()
-        loader_version = (getattr(inst, "loader_version", "") or "").strip()
-        # NeoForge profiles can omit Minecraft's version from the folder name.
-        # Match whole build IDs: 21.4.1 must not select 21.4.10.
-        for d in sorted(versions_dir.iterdir(), reverse=True):
-            if keyword not in d.name.lower() or (keyword == 'forge' and 'neoforge' in d.name.lower()):
-                continue
-            if keyword == 'fabric' and loader_version and d.name != f'fabric-loader-{loader_version}-{inst.version_id}':
-                continue
-            if loader_version and keyword != 'fabric':
-                build = loader_version.removeprefix(f'{inst.version_id}-')
-                if not re.search(rf'(?:^|-){re.escape(build)}(?:-|$)', d.name):
-                    continue
-            try:
-                profile = json.loads((d / f'{d.name}.json').read_text(encoding='utf-8'))
-            except FileNotFoundError:
-                continue
-            except ValueError as exc:
-                logger.warning(f'Invalid loader profile {d.name}: {exc}')
-                continue
-            if not isinstance(profile, dict) or not profile.get('mainClass'):
-                continue
-            parent = profile.get('inheritsFrom')
-            if parent == inst.version_id or (not parent and re.search(rf'(?:^|-){re.escape(inst.version_id)}(?:-|$)', d.name)):
-                return d.name
-
-    return inst.version_id
 
 
 def launch_instance(

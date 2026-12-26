@@ -3,9 +3,8 @@
 #
 # Runtime deps of the FastAPI sidecar. The legacy PyQt6 launcher
 # (scr/ui_*.py, scr/main_window.py, scr/PhantomXLauncher.py) has been removed,
-# so PyQt6 and aiohttp are no longer needed: the sidecar only reuses
-# scr/core.py, which guards its PyQt6 import with try/except and falls back to
-# stub classes when Qt is absent.
+# so PyQt6 and aiohttp are no longer needed. The optional Qt code is isolated
+# in scr/legacy_workers.py.
 # Do NOT re-add pyqt6 — it would bloat the Nuitka sidecar bundle (~100 MB) for
 # a purely cosmetic "Qt available" badge in the About panel.
 

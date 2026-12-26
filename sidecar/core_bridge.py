@@ -1,54 +1,24 @@
 from __future__ import annotations
-
-import sys
 import os
 from pathlib import Path
 from loguru import logger
 
-# Inject scr/ into sys.path so we can import core
-_SIDECAR_ROOT = Path(__file__).parent
-_PROJECT_ROOT = _SIDECAR_ROOT.parent
-_SCR_DIR = _PROJECT_ROOT / "scr"
-
-if str(_SCR_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCR_DIR))
-
-# Now import from scr.core
-# The surgical import guard we added ensures this works without PyQt6
-try:
-    from scr.core import (
-        MinecraftManager,
-        Instance,
-        DiscordPresence,
-        APP_NAME,
-        APP_VERSION,
-        APP_AUTHOR,
-        BASE_DIR,
-        LOG_DIR,
-        INST_DIR,
-        CONFIG_FILE,
-        KEYRING_SVC,
-        KEYRING_AVAILABLE,
-        PSUTIL_AVAILABLE,
-        QT_AVAILABLE,
-    )
-except ImportError:
-    from core import (
-        MinecraftManager,
-        Instance,
-        DiscordPresence,
-        APP_NAME,
-        APP_VERSION,
-        APP_AUTHOR,
-        BASE_DIR,
-        LOG_DIR,
-        INST_DIR,
-        CONFIG_FILE,
-        KEYRING_SVC,
-        KEYRING_AVAILABLE,
-        PSUTIL_AVAILABLE,
-        QT_AVAILABLE,
-    )
+from scr.core import (
+    MinecraftManager,
+    Instance,
+    DiscordPresence,
+    APP_NAME,
+    APP_VERSION,
+    APP_AUTHOR,
+    BASE_DIR,
+    LOG_DIR,
+    INST_DIR,
+    CONFIG_FILE,
+    KEYRING_SVC,
+    KEYRING_AVAILABLE,
+    PSUTIL_AVAILABLE,
+    QT_AVAILABLE,
+)
 
 
 def check_java(java_path: str = "") -> dict:
@@ -58,7 +28,7 @@ def check_java(java_path: str = "") -> dict:
     `MinecraftManager.check_java()` returns a (bool, str) tuple meant for the UI
     badge; diagnostics needs the resolved path and major version too. Kept here
     so the diagnostics module can call `core.check_java()` without building its
-    own manager (and without tripping over core.py's logger setup).
+    own manager.
 
     Returns ``{ok, message, path, major}`` — never raises.
     """
@@ -79,24 +49,21 @@ def check_java(java_path: str = "") -> dict:
         ok, message = manager.check_java(path)
 
         if not (path and Path(path).is_file()):
-            path = manager.find_java() or path
+            path = manager.find_java() or ""
 
         major = manager.java_version(path) if path and Path(path).is_file() else None
 
         # Last resort: the scan in the java service sees runtimes that
         # `find_java()` misses (managed jre-XX folders, Adoptium, Zulu, …).
-        if major is None or not path:
+        if not path:
             try:
                 from sidecar.services.java import scan_java_installations
 
-                installs = [i for i in scan_java_installations() if i.get("path")]
+                installs = [i for i in scan_java_installations() if i.get("path") and i.get("major")]
                 if installs:
                     best = max(installs, key=lambda i: i.get("major") or 0)
-                    if not path:
-                        path = best["path"]
-                        ok, message = True, f"✅ Java {best.get('major')} — {path}"
-                    if major is None:
-                        major = best.get("major")
+                    path, major = best["path"], best["major"]
+                    ok, message = True, f"✅ Java {major} — {path}"
             except OSError as exc:
                 logger.warning(f'Cannot scan Java installations: {exc}')
 
@@ -119,12 +86,6 @@ if "_USER_AGENT" in os.environ and "USER_AGENT" not in os.environ:
     os.environ["USER_AGENT"] = os.environ["_USER_AGENT"]
 if "_MAX_CONCURRENT" in os.environ and "MAX_CONCURRENT" not in os.environ:
     os.environ["MAX_CONCURRENT"] = os.environ["_MAX_CONCURRENT"]
-
-# core.py runs logger.remove() at import time, which drops the sidecar's sinks.
-# Re-apply them so logs keep landing in the storage root instead of core's own file.
-from sidecar.logging_config import configure_logging  # noqa: E402
-
-configure_logging()
 
 __all__ = [
     "MinecraftManager",

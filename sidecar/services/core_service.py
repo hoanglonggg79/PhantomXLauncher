@@ -7,7 +7,6 @@ from typing import Any, Dict
 
 from loguru import logger
 
-from sidecar.logging_config import configure_logging
 from sidecar.utils.file_ops import safe_write_text
 
 _core = None
@@ -30,17 +29,13 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
 
 
 def get_core():
-    """
-    Import core_bridge on first use. core.py calls logger.remove() at import time,
-    so sidecar logging is re-applied immediately afterwards.
-    """
+    """Import the bridge once; the sidecar entry point owns logging."""
     global _core
     if _core is None:
         with _lock:
             if _core is None:
                 from sidecar import core_bridge
 
-                configure_logging()
                 _core = core_bridge
                 logger.info(
                     f"core loaded (QT_AVAILABLE={core_bridge.QT_AVAILABLE}, "
