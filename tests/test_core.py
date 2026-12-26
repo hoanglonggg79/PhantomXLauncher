@@ -65,13 +65,15 @@ assert subprocess.Popen.__init__ is original
         from sidecar.services import instances
         inst = Instance('original', '1.21', game_dir=str(self.root / 'original'))
         inst.save()
-        with patch.object(instances, 'get_core', return_value=Mock(INST_DIR=self.root, Instance=Instance)):
+        core = Mock(INST_DIR=self.root, Instance=Instance)
+        with (patch.object(instances.paths, 'get_core', return_value=core),
+              patch.object(instances.repository, 'get_core', return_value=core)):
             with instances.preparation(inst):
                 with self.assertRaises(instances.InstanceError):
                     instances.delete_instance('original')
                 with self.assertRaises(instances.InstanceError):
                     instances.update_instance('original', 'other')
-            with patch.object(instances, 'save_instance', side_effect=OSError('disk full')):
+            with patch.object(instances.operations, 'save_instance', side_effect=OSError('disk full')):
                 with self.assertRaisesRegex(instances.InstanceError, 'disk full'):
                     instances.update_instance('original', 'other')
             self.assertEqual(instances.get_instance('original').name, 'original')
@@ -127,8 +129,8 @@ assert subprocess.Popen.__init__ is original
             folder.mkdir()
             (folder / 'instance.json').write_text(json.dumps(data))
         core = Mock(INST_DIR=self.root, Instance=Instance)
-        with patch.object(instances, 'get_core', return_value=core), \
-             patch.object(instances, 'get_manager', return_value=self.manager):
+        with patch.object(instances.repository, 'get_core', return_value=core), \
+             patch.object(instances.serialization, 'get_manager', return_value=self.manager):
             items = instances.list_instances()
         self.assertEqual([item['name'] for item in items], ['old'])
         self.assertEqual(items[0]['loader'], 'vanilla')

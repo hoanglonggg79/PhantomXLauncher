@@ -1,4 +1,6 @@
 1.3.0
++ Split instance management into a service package with a shared registry for game processes and busy folders
++ Protected clone and rename destinations, rechecked queued installs and launches, and fixed process cleanup after monitoring errors
 + Split the app store into Zustand slices and moved task streams, polling and launcher window handling into a shared runtime
 + Split Marketplace into Modrinth and CurseForge providers with shared HTTP, bounded project cache, compatibility checks and installation
 + Fixed stale searches, mod versions and instance polls overwriting newer results, and late cancellation errors replacing completed task status

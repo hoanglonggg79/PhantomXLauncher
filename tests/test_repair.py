@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from sidecar.services import instances, repair
+from sidecar.services.instances import installer, launcher, paths
 from sidecar.services.tasks import TaskCancelled, TaskContext
 
 
@@ -60,8 +61,8 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(self.asset.read_bytes(), b'panorama')
         self.assertEqual((self.root / 'libraries/lib.jar').read_bytes(), b'lib')
         self.get.reset_mock()
-        with patch.object(instances, '_run_game') as game:
-            instances._launch(self.ctx, self.inst)
+        with patch.object(launcher, '_run_game') as game:
+            launcher._launch(self.ctx, self.inst)
             game.assert_called_once()
         self.get.assert_not_called()
 
@@ -69,8 +70,8 @@ class RepairTests(unittest.TestCase):
         repair.check_files(self.ctx, self.inst)
         self.asset.unlink()
         self.get.reset_mock()
-        with patch.object(instances, '_run_game') as game:
-            instances._launch(self.ctx, self.inst)
+        with patch.object(launcher, '_run_game') as game:
+            launcher._launch(self.ctx, self.inst)
             game.assert_called_once()
         self.assertEqual(self.asset.read_bytes(), b'panorama')
         self.assertEqual(self.get.call_count, 1)
@@ -79,9 +80,9 @@ class RepairTests(unittest.TestCase):
         repair.check_files(self.ctx, self.inst)
         self.asset.unlink()
         del self.files[self.url]
-        with patch.object(instances, '_run_game') as game:
+        with patch.object(launcher, '_run_game') as game:
             with self.assertRaisesRegex(RuntimeError, 'HTTP 503'):
-                instances._launch(self.ctx, self.inst)
+                launcher._launch(self.ctx, self.inst)
             game.assert_not_called()
         self.assertTrue(instances.incomplete_marker(self.inst).exists())
         self.files[self.url] = b'panorama'
@@ -100,16 +101,16 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(repair.check_files(self.ctx, self.inst, deep=True)['restored'], 1)
 
     def test_cancelled_install_cannot_look_complete(self):
-        with patch.object(instances, '_install_files', side_effect=TaskCancelled):
+        with patch.object(installer, '_install_files', side_effect=TaskCancelled):
             with self.assertRaises(TaskCancelled):
-                instances._install(self.ctx, self.inst)
+                installer._install(self.ctx, self.inst)
         self.assertTrue(instances.incomplete_marker(self.inst).exists())
 
     def test_missing_loader_never_falls_back_to_vanilla(self):
         self.inst.loader = 'fabric'
-        with patch.object(instances, '_run_game') as game:
+        with patch.object(launcher, '_run_game') as game:
             with self.assertRaisesRegex(RuntimeError, 'fabric'):
-                instances._launch(self.ctx, self.inst)
+                launcher._launch(self.ctx, self.inst)
             game.assert_not_called()
 
     def test_unreadable_metadata_offline(self):
@@ -272,16 +273,16 @@ class RepairTests(unittest.TestCase):
         java.resolve_java_executable.return_value = 'java25'
         java.get_java_info.return_value = {'major': 25}
         java.required_java_for_mc.return_value = 25
-        with (patch.dict('sys.modules', modules), patch.object(instances, 'get_manager') as manager,
-              patch.object(instances, 'get_core', return_value=SimpleNamespace(INST_DIR=self.root)),
-              patch.object(instances, 'resolve_launch_version', return_value='fabric-loader-0.18-26.3'),
-              patch.object(instances, 'subprocess', Mock(Popen=Mock(return_value=proc))),
-              patch.object(instances, '_touch_last_played'), patch.object(instances, 'serialize'),
+        with (patch.dict('sys.modules', modules), patch.object(launcher, 'get_manager') as manager,
+              patch.object(paths, 'get_core', return_value=SimpleNamespace(INST_DIR=self.root)),
+              patch.object(launcher, 'resolve_launch_version', return_value='fabric-loader-0.18-26.3'),
+              patch.object(launcher, 'subprocess', Mock(Popen=Mock(return_value=proc))),
+              patch.object(launcher, '_touch_last_played'), patch.object(launcher, 'serialize'),
               patch('sidecar.services.supporter.get_supporter_status', return_value={})):
-            result = instances._run_game(self.ctx, self.inst, 'player', 4096, '', 'java21')
+            result = launcher._run_game(self.ctx, self.inst, 'player', 4096, '', 'java21')
         java.resolve_java_executable.assert_called_once_with('26.3', 'java21')
         self.assertEqual(manager.return_value.build_command.call_args.args[0], 'fabric-loader-0.18-26.3')
         self.assertEqual(manager.return_value.build_command.call_args.args[5], 'java25')
         self.assertTrue(result['stopped'])
         self.assertEqual(result['exit_code'], 1)
-        self.assertNotIn(proc, instances._stop_requested)
+        self.assertFalse(instances.is_running('test'))
