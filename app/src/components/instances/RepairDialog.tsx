@@ -36,6 +36,11 @@ import { useAppStore } from '@/store/app-store'
 export function RepairDialog() {
   const open = useAppStore((s) => s.repairDialogOpen)
   const instanceName = useAppStore((s) => s.repairDialogInstance)
+  if (!open || !instanceName) return null
+  return <InstanceRepair key={instanceName} instanceName={instanceName} />
+}
+
+function InstanceRepair({ instanceName }: { instanceName: string }) {
   const defaultTab = useAppStore((s) => s.repairDialogTab)
   const closeDialog = useAppStore((s) => s.closeRepairDialog)
   const openModManager = useAppStore((s) => s.openModManager)
@@ -56,19 +61,11 @@ export function RepairDialog() {
   const [cleaningCache, setCleaningCache] = useState(false)
 
   useEffect(() => {
-    if (open) {
-      setActiveTab(defaultTab || 'verify')
-      if (defaultTab === 'crash' && instanceName) {
-        void handleAnalyzeCrash()
-      }
-    } else {
-      setAnalysis(null)
-      setCopied(false)
-    }
-  }, [open, defaultTab, instanceName])
+    setActiveTab(defaultTab)
+    if (defaultTab === 'crash') void handleAnalyzeCrash()
+  }, [defaultTab, instanceName])
 
   const handleAnalyzeCrash = async () => {
-    if (!instanceName) return
     setAnalyzing(true)
     const res = await analyzeInstanceCrash(instanceName)
     setAnalysis(res)
@@ -93,7 +90,7 @@ ${analysis.full_log || analysis.raw_snippet}
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
-      // Fallback
+      useAppStore.getState().notify({ tone: 'error', message: 'Không thể sao chép log vào clipboard.' })
     }
   }
 
@@ -116,10 +113,8 @@ ${analysis.full_log || analysis.raw_snippet}
     setCleaningCache(false)
   }
 
-  if (!instanceName) return null
-
   return (
-    <Dialog open={open} onOpenChange={(v) => (!v ? closeDialog() : undefined)}>
+    <Dialog open onOpenChange={(v) => (!v ? closeDialog() : undefined)}>
       <DialogContent className="max-w-2xl gap-0 border-white/10 bg-[#0f1422] p-0 shadow-2xl backdrop-blur-2xl">
         <DialogHeader className="border-b border-white/10 px-6 pt-5 pb-4">
           <div className="flex items-center gap-2.5">
@@ -156,7 +151,7 @@ ${analysis.full_log || analysis.raw_snippet}
                 className="relative h-11 rounded-none border-b-2 border-transparent bg-transparent px-1 pb-3 pt-3 font-medium text-xs text-muted transition-none data-[state=active]:border-accent data-[state=active]:text-white"
               >
                 <AlertCircle className="size-3.5 mr-1.5 text-amber-400" />
-                Phân tích Crash Log (80/20)
+                Phân tích Crash Log
               </TabsTrigger>
               <TabsTrigger
                 value="reset"
@@ -215,7 +210,7 @@ ${analysis.full_log || analysis.raw_snippet}
                   <div>
                     <h4 className="font-semibold text-white">Phân tích nguyên nhân crash gần nhất</h4>
                     <p className="mt-1 text-xs text-muted max-w-md mx-auto">
-                      Tự động quét file crash report và latest.log bằng bộ lọc Regex 80/20 để tìm ra nguyên nhân: thiếu RAM, lỗi mod, hay sai Java.
+                      Đọc báo cáo crash hoặc latest.log mới nhất để tìm dấu hiệu thiếu RAM, xung đột mod hoặc sai phiên bản Java.
                     </p>
                   </div>
                   <Button
@@ -414,7 +409,7 @@ ${analysis.full_log || analysis.raw_snippet}
                   <div className="space-y-0.5 max-w-sm">
                     <h4 className="text-xs font-semibold text-white">Dọn dẹp bộ nhớ đệm (Cache)</h4>
                     <p className="text-[11px] text-muted">
-                      Xóa bỏ các file tải dang dở (<code>.tmp</code>), các file cache log cũ để giải phóng dung lượng ổ cứng.
+                      Xóa bộ nhớ đệm và các file tạm trong instance đã hơn 24 giờ.
                     </p>
                   </div>
                   <Button

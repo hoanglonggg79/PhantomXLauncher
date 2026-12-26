@@ -48,6 +48,7 @@ OPENABLE_SUBDIRS = frozenset(
 )
 
 _processes: Dict[str, subprocess.Popen] = {}
+_stop_requested: set[subprocess.Popen] = set()
 _proc_lock = threading.Lock()
 _preparing: set[str] = set()
 
@@ -479,23 +480,24 @@ def _run_game(
             resolve_java_executable,
         )
 
-        effective_java = resolve_java_executable(launch_vid, java_path)
-        required_major = required_java_for_mc(launch_vid)
+        # Loader profile IDs (e.g. neoforge-21.4.1) are not Minecraft versions.
+        effective_java = resolve_java_executable(inst.version_id, java_path)
+        required_major = required_java_for_mc(inst.version_id)
         ctx.log(
             f"Java: {effective_java or 'java (PATH)'} "
-            f"(Minecraft {launch_vid} cần Java {required_major}+)"
+            f"(Minecraft {inst.version_id} cần Java {required_major}+)"
         )
         if (effective_java or "").strip().lower() != (java_path or "").strip().lower():
             ctx.log(
                 f"⚠️ Java trong cài đặt ({java_path or 'trống'}) không phù hợp "
-                f"với Minecraft {launch_vid} — đã tự động chọn: {effective_java}",
+                f"với Minecraft {inst.version_id} — đã tự động chọn: {effective_java}",
                 level="warning",
             )
 
         actual_major = get_java_info(effective_java).get("major") if effective_java else None
         if actual_major and actual_major < required_major:
             ctx.log(
-                f"⚠️ Java {actual_major} không thể chạy Minecraft {launch_vid} "
+                f"⚠️ Java {actual_major} không thể chạy Minecraft {inst.version_id} "
                 f"(class file cần Java {required_major}+). Mở Cài đặt → Java "
                 f"Runtime rồi tải Java {required_major} để chơi phiên bản này.",
                 level="warning",
@@ -568,6 +570,8 @@ def _run_game(
     finally:
         with _proc_lock:
             _processes.pop(inst.name, None)
+            stopped = proc in _stop_requested
+            _stop_requested.discard(proc)
         try:
             from sidecar.services.discord_rpc import get_discord_rpc_service
             get_discord_rpc_service().update_presence(status="idle")
@@ -577,7 +581,7 @@ def _run_game(
     ctx.progress(4, 4, "Game exited")
     ctx.log(f"Game exited with code {rc}")
     logger.info(f"Game exited: instance={inst.name} rc={rc}")
-    return {"exit_code": rc, "instance": serialize(inst)}
+    return {"exit_code": rc, "stopped": stopped, "instance": serialize(inst)}
 
 def _touch_last_played(inst) -> None:
     from datetime import datetime
@@ -595,11 +599,11 @@ def stop_instance(name: str) -> Dict[str, Any]:
     with _proc_lock:
         proc = _processes.get(clean)
 
-    if proc is None or proc.poll() is not None:
-        raise InstanceError(f"'{clean}' is not running")
-
-    logger.info(f"Terminating game process for {clean} (pid {proc.pid})")
-    proc.terminate()
+        if proc is None or proc.poll() is not None:
+            raise InstanceError(f"'{clean}' is not running")
+        logger.info(f"Terminating game process for {clean} (pid {proc.pid})")
+        proc.terminate()
+        _stop_requested.add(proc)
     try:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:

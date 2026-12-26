@@ -383,7 +383,8 @@ export const useAppStore = create<AppState>((set, get) => {
         }
 
         // When launch exits with error / crash
-        if (kind === 'launch' && event.result && typeof event.result.exit_code === 'number' && event.result.exit_code !== 0) {
+        if (kind === 'launch' && !cancelled && event.result && !event.result.stopped &&
+            typeof event.result.exit_code === 'number' && event.result.exit_code !== 0) {
           get().notify({
             tone: 'error',
             message: `Minecraft '${instanceName}' dừng với mã lỗi ${event.result.exit_code}. Mở Sửa chữa & Chẩn đoán để xem chi tiết.`,
@@ -627,6 +628,7 @@ export const useAppStore = create<AppState>((set, get) => {
     launchInstance: async (name) => {
       try {
         const handle = await api.launchInstance(name)
+        set({ selectedInstance: name })
         track(handle.task_id, 'launch', name, 'Starting game')
       } catch (error) {
         set({ notice: { tone: 'error', message: describeError(error) } })
@@ -1113,6 +1115,7 @@ export const useAppStore = create<AppState>((set, get) => {
     resetInstanceOptions: async (name) => {
       try {
         const res = await api.resetOptions(name)
+        if (!res.success) throw new Error(res.message || 'Không thể đặt lại options.txt.')
         get().notify({
           tone: 'success',
           message: res.message || 'Đã đặt lại options.txt thành công!',

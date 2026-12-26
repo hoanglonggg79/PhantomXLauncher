@@ -1,4 +1,4 @@
-# PhantomX Minecraft Launcher (v1.2.1)
+# PhantomX Minecraft Launcher (v1.3.0)
 
 <div align="center">
 
@@ -7,7 +7,7 @@
 ### **The Next Gen Minecraft Launcher**
 *Engineered for extreme performance, Cyberpunk aesthetics, effortless modding, and seamless gameplay.*
 
-[![Version](https://img.shields.io/badge/version-1.2.1-emerald.svg?style=for-the-badge)](https://github.com/hoanglonggg79/PhantomXLauncher/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-emerald.svg?style=for-the-badge)](https://github.com/hoanglonggg79/PhantomXLauncher/releases)
 [![Tauri](https://img.shields.io/badge/Tauri-2.0-24C8D8?style=for-the-badge&logo=tauri&logoColor=white)](https://tauri.app/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/Python-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -22,6 +22,12 @@
 > **Account Support:** PhantomX fully supports **Offline (Cracked)** play and custom skin authentication via **Ely.by** (with automatic `authlib-injector` injection). LAN play and community servers are 100% supported.
 
 ---
+
+## What is new in Version 1.3.0
+
+- Quick Play highlights your recent instance. Switch to the full library or customize the background, glass blur and brightness in Settings.
+- Before launch, PhantomX checks Minecraft files and restores missing assets. Run Repair for a deeper SHA-1 check that can also detect same-size corruption.
+- Crash analysis distinguishes memory issues, mod conflicts and Java version mismatches. Stopping the game from the launcher no longer triggers a crash dialog.
 
 ## Highlights of Version 1.2.0
 
@@ -149,7 +155,7 @@ npm run tauri dev
 
 #### 5. Bump the App Version
 ```bash
-python bump-version.py 1.2.1
+python bump-version.py 1.3.0
 ```
 > Writes the new version into every file that declares one — `scr/core.py` (`APP_VERSION`), `app/package.json`, `app/package-lock.json`, `app/src-tauri/Cargo.toml`, `app/src-tauri/tauri.conf.json`, `version.txt`, and the sidecar services. GitHub Actions runs this same script automatically on a `v*` tag, which keeps `APP_VERSION` in sync with `version.txt` so the in-app update checker behaves correctly.
 

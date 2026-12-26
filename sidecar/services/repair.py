@@ -12,7 +12,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from loguru import logger
 import requests
 
 from minecraft_launcher_lib.install import get_natives, parse_rule_list
@@ -314,9 +313,20 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": "",
         }
 
+    # Crash reports usually put the cause first; latest.log ends with the current session's failure.
+    window = 1024 * 1024
     try:
-        content = target_log.read_text(encoding="utf-8", errors="replace")
-    except Exception as e:
+        with target_log.open('rb') as stream:
+            size = stream.seek(0, os.SEEK_END)
+            if target_log.parent == crash_dir and size > 2 * window:
+                stream.seek(0)
+                head = stream.read(window) + b'\n...\n'
+                stream.seek(-window, os.SEEK_END)
+            else:
+                head = b''
+                stream.seek(max(0, size - 2 * window))
+            content = (head + stream.read(2 * window)).decode('utf-8', errors='replace')
+    except OSError as e:
         return {
             "has_crash": False,
             "source_file": target_log.name,
@@ -329,33 +339,39 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "full_log": "",
         }
 
-    lines = content.splitlines()
-    snippet = "\n".join(lines[-150:]) if len(lines) > 150 else content
     full_log_capped = content if len(content) <= 60000 else content[-60000:]
+    snippet = "\n".join(full_log_capped.splitlines()[-150:])
 
     # 1. Out of Memory (OOM)
-    if "java.lang.OutOfMemoryError" in content or "There is insufficient memory for the Java Runtime Environment" in content:
+    heap_error = 'java.lang.OutOfMemoryError' in content
+    native_error = 'There is insufficient memory for the Java Runtime Environment' in content
+    if heap_error or native_error:
         return {
             "has_crash": True,
             "source_file": target_log.name,
             "full_path": str(target_log),
             "category": "oom",
             "title": "Thiếu bộ nhớ RAM (Out of Memory)",
-            "suggestion": "Trò chơi bị thiếu RAM để nạp các tài nguyên và mod. Bạn hãy vào Cài đặt (Settings) -> Bộ nhớ (Memory) và tăng mức RAM cấp cho JVM (khuyên dùng từ 4096MB đến 6144MB nếu chơi Mod).",
-            "matched_detail": "Phát hiện: java.lang.OutOfMemoryError",
+            "suggestion": ("Hệ thống không đủ bộ nhớ cho Java. Hãy đóng ứng dụng khác hoặc giảm mức RAM cấp cho Minecraft."
+                           if native_error else "Kiểm tra mức RAM cấp cho JVM trong Cài đặt → Bộ nhớ và số lượng mod đang dùng."),
+            "matched_detail": ("There is insufficient memory for the Java Runtime Environment"
+                               if native_error else "java.lang.OutOfMemoryError"),
             "raw_snippet": snippet,
             "full_log": full_log_capped,
         }
 
+    # A loader can wrap a Java error. Read the required major, not the runtime's maximum.
+    java_match = re.search(r'UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime', content)
+
     # 2. Mod Conflicts / Missing Dependencies
     # Fabric / Forge / NeoForge common missing dependency patterns
     mod_match = re.search(
-        r"(?:Missing or unsupported mandatory dependencies:.*?needs ([\w\-\.]+)|Mod '(.*?)' requires|Incompatible mod set!|net\.fabricmc\.loader\.impl\.FormattedException: (.*?)(?:\n|$))",
+        r"(?:Missing or unsupported mandatory dependencies|Mod '[^'\r\n]+'(?: \([^\r\n)]*\))? requires|Incompatible mod set|Incompatible mods found)[^\r\n]{0,300}",
         content,
-        re.DOTALL | re.IGNORECASE,
+        re.IGNORECASE,
     )
-    if mod_match or "Missing or unsupported mandatory dependencies" in content or "Incompatible mod set" in content:
-        matched_text = mod_match.group(0).strip() if mod_match else "Xung đột hoặc thiếu dependency mod"
+    if mod_match and not java_match:
+        matched_text = mod_match.group(0).strip()
         return {
             "has_crash": True,
             "source_file": target_log.name,
@@ -369,22 +385,12 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
         }
 
     # 3. Java Runtime Mismatch
-    java_match = re.search(
-        r"(?:UnsupportedClassVersionError|has been compiled by a more recent version of the Java Runtime \(class file version (\d+)\.0\)|java\.lang\.UnsupportedClassVersionError)",
-        content,
-    )
     if java_match:
-        class_ver = java_match.group(1) if java_match.lastindex else ""
-        # Java class-file major version → Java release (major - 44).
-        # 52 = Java 8, 61 = Java 17, 65 = Java 21, 69 = Java 25 (MC 26.x).
-        known_java = {"52": "Java 8", "61": "Java 17", "65": "Java 21", "69": "Java 25"}
-        if class_ver in known_java:
-            suggested_java = known_java[class_ver]
-        else:
-            try:
-                suggested_java = f"Java {int(class_ver) - 44}"
-            except (TypeError, ValueError):
-                suggested_java = "Java 17 hoặc 21"
+        detail = content[java_match.start():java_match.start() + 300].splitlines()[0]
+        required = re.search(r'class file version (\d{2,3})\.0', detail)
+        suggested_java = 'bản Java theo yêu cầu của Minecraft và mod'
+        if required and int(required[1]) >= 52:
+            suggested_java = f'Java {int(required[1]) - 44} trở lên'
 
         return {
             "has_crash": True,
@@ -393,24 +399,25 @@ def analyze_latest_crash(instance_name: str) -> Dict[str, Any]:
             "category": "java_mismatch",
             "title": "Sai phiên bản Java (Java Runtime Mismatch)",
             "suggestion": f"Phiên bản Java đang dùng không tương thích với Minecraft hoặc Mod hiện tại. Khuyến nghị sử dụng: {suggested_java}. Bạn có thể vào Cài đặt -> Java Runtime để tải và đổi bản Java tương ứng.",
-            "matched_detail": java_match.group(0),
+            "matched_detail": detail,
             "raw_snippet": snippet,
             "full_log": full_log_capped,
         }
 
     # 4. Fallback / Other Errors
-    has_error_lines = any(
+    has_error_lines = target_log.parent == crash_dir or any(
         err in content
-        for err in ("FATAL", "Exception in thread", "Crash Report UUID", "Minecraft has crashed")
+        for err in ("FATAL", "Exception in thread", "Crash Report UUID", "Minecraft has crashed", "net.fabricmc.loader.impl.FormattedException:")
     )
     return {
-        "has_crash": has_error_lines or "crash-reports" in str(target_log),
+        "has_crash": has_error_lines,
         "source_file": target_log.name,
         "full_path": str(target_log),
         "category": "unknown" if has_error_lines else "none",
         "title": "Lỗi không xác định" if has_error_lines else "Log bình thường",
-        "suggestion": "Đã phát hiện lỗi ngoài 3 nguyên nhân phổ biến. Bạn có thể bấm nút 'Copy Log' bên dưới để sao chép nhanh và gửi vào server Discord PhantomX để đội ngũ hỗ trợ giải đáp!",
-        "matched_detail": "Vui lòng xem đoạn log đính kèm để biết thêm chi tiết.",
+        "suggestion": ("Chưa xác định được nguyên nhân. Hãy xem đoạn log bên dưới hoặc gửi cho đội ngũ hỗ trợ."
+                       if has_error_lines else "Không tìm thấy dấu hiệu crash trong log này."),
+        "matched_detail": "",
         "raw_snippet": snippet,
         "full_log": full_log_capped,
     }
@@ -425,6 +432,11 @@ def reset_options(instance_name: str) -> Dict[str, Any]:
     to vanilla defaults to fix graphic/display driver crash issues.
     """
     inst = get_instance(instance_name)
+    with preparation(inst):
+        return _reset_options(inst)
+
+
+def _reset_options(inst) -> Dict[str, Any]:
     game_dir = Path(inst.game_dir)
     options_file = game_dir / "options.txt"
     bak_file = game_dir / "options.txt.bak"
@@ -432,8 +444,8 @@ def reset_options(instance_name: str) -> Dict[str, Any]:
     if options_file.exists():
         try:
             shutil.copy2(options_file, bak_file)
-        except Exception as e:
-            logger.warning(f"Could not backup options.txt: {e}")
+        except OSError as exc:
+            raise RuntimeError(f"Không thể sao lưu options.txt: {exc}") from exc
 
     default_options = (
         "version:3465\n"
@@ -450,6 +462,8 @@ def reset_options(instance_name: str) -> Dict[str, Any]:
     )
 
     res = file_ops.safe_write_text(options_file, default_options)
+    if not res.ok:
+        raise RuntimeError(f"Không thể ghi options.txt: {res.error}")
     return {
         "success": res.ok,
         "instance": inst.name,
@@ -488,10 +502,15 @@ def clean_cache() -> Dict[str, Any]:
     # Also clean .tmp_dl or .tmp files in instances/
     inst_dir = path_resolver.get_instances_dir()
     if inst_dir.exists():
+        # Avoid active writes and unrelated names such as world.tmp.backup.
+        cutoff = time.time() - 86400
         for tmp_file in inst_dir.glob("**/*.tmp*"):
-            if tmp_file.is_file():
+            if tmp_file.suffix.lower() in ('.tmp', '.tmp_dl') and tmp_file.is_file():
                 try:
-                    size = tmp_file.stat().st_size
+                    stat = tmp_file.stat()
+                    if stat.st_mtime > cutoff:
+                        continue
+                    size = stat.st_size
                     tmp_file.unlink(missing_ok=True)
                     cleaned_items += 1
                     cleaned_bytes += size

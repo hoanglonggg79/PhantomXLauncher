@@ -44,7 +44,7 @@ CURSEFORGE_WORKER_URL = "https://curseforge-proxy.hoanglonggg79.workers.dev"
 CURSEFORGE_CLIENT_TOKEN = os.environ.get(
     "PHANTOMX_CF_CLIENT_TOKEN", "ptx_548e813da32dc70a8f03f5a5"
 )
-USER_AGENT = "PhantomXLauncher/1.2.3 (hoanglonggg79/PhantomXLauncher)"
+USER_AGENT = "PhantomXLauncher/1.3.0 (hoanglonggg79/PhantomXLauncher)"
 
 
 def _cf_api_key() -> str:

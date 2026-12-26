@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -113,3 +114,94 @@ class RepairTests(unittest.TestCase):
         self.get.side_effect = requests.ConnectionError
         with self.assertRaisesRegex(RuntimeError, 'Mojang'):
             repair.check_files(self.ctx, self.inst, deep=True)
+
+    def analyze(self, content, filename='logs/latest.log'):
+        path = self.root / filename
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(content, encoding='utf-8')
+        with patch.object(repair, 'get_instance', return_value=self.inst):
+            return repair.analyze_latest_crash('test')
+
+    def test_java_requirement_inside_loader_exception(self):
+        result = self.analyze(
+            'net.fabricmc.loader.impl.FormattedException: Game crashed\n'
+            'Caused by: java.lang.UnsupportedClassVersionError: Main has been compiled by a more recent '
+            'version of the Java Runtime (class file version 69.0), this version of the Java Runtime '
+            'only recognizes class file versions up to 65.0')
+        self.assertEqual(result['category'], 'java_mismatch')
+        self.assertIn('Java 25', result['suggestion'])
+
+    def test_normal_log_and_unknown_crash_are_distinct(self):
+        normal = self.analyze('Stopping!')
+        self.assertFalse(normal['has_crash'])
+        self.assertEqual(normal['category'], 'none')
+        crash = self.analyze('Unexpected failure', 'crash-reports/crash-test.txt')
+        self.assertTrue(crash['has_crash'])
+        self.assertEqual(crash['category'], 'unknown')
+
+    def test_specific_mod_and_memory_errors(self):
+        self.assertEqual(self.analyze("Mod 'Example' (example) requires fabric-api")['category'], 'mod_conflict')
+        self.assertEqual(self.analyze('java.lang.OutOfMemoryError: Java heap space')['category'], 'oom')
+        native = self.analyze('There is insufficient memory for the Java Runtime Environment to continue.')
+        self.assertNotIn('OutOfMemoryError', native['matched_detail'])
+        self.assertIn('giảm', native['suggestion'])
+
+    def test_large_crash_keeps_cause_and_bounds_snippet(self):
+        result = self.analyze('java.lang.OutOfMemoryError\n' + 'x' * 3000000 + 'end',
+                              'crash-reports/crash-large.txt')
+        self.assertEqual(result['category'], 'oom')
+        self.assertLessEqual(len(result['raw_snippet']), 60000)
+        self.assertTrue(result['full_log'].endswith('end'))
+
+    def test_reset_preserves_original_on_backup_or_write_failure(self):
+        options = self.root / 'options.txt'
+        options.write_bytes(b'original')
+        with patch.object(repair, 'get_instance', return_value=self.inst):
+            with patch.object(repair.shutil, 'copy2', side_effect=PermissionError):
+                with self.assertRaisesRegex(RuntimeError, 'sao lưu'):
+                    repair.reset_options('test')
+            self.assertEqual(options.read_bytes(), b'original')
+            with patch.object(repair.file_ops, 'safe_write_text', return_value=Mock(ok=False, error='disk full')):
+                with self.assertRaisesRegex(RuntimeError, 'disk full'):
+                    repair.reset_options('test')
+            self.assertEqual((self.root / 'options.txt.bak').read_bytes(), b'original')
+
+    def test_cleanup_skips_recent_and_unrelated_files(self):
+        folder = self.root / 'instances' / 'test'
+        folder.mkdir(parents=True)
+        for name in ['active.tmp', 'old.tmp_dl', 'world.tmp.backup']:
+            path = folder / name
+            path.touch()
+            if name != 'active.tmp':
+                os.utime(path, (1000000000, 1000000000))
+        with patch.object(repair.path_resolver, 'get_base_dir', return_value=self.root):
+            repair.clean_cache()
+        self.assertEqual({p.name for p in folder.iterdir()}, {'active.tmp', 'world.tmp.backup'})
+
+    def test_modded_java_selection_and_explicit_stop(self):
+        self.inst.version_id = '26.3'
+        proc = Mock(stdout=None)
+        proc.poll.return_value = None
+        proc.wait.return_value = 1
+        def stop_on_start(message, **kwargs):
+            if message.startswith('Game started'):
+                instances.stop_instance('test')
+        self.ctx.log.side_effect = stop_on_start
+        modules = {'sidecar.services.discord_rpc': Mock(), 'sidecar.services.java': Mock()}
+        java = modules['sidecar.services.java']
+        java.resolve_java_executable.return_value = 'java25'
+        java.get_java_info.return_value = {'major': 25}
+        java.required_java_for_mc.return_value = 25
+        with (patch.dict('sys.modules', modules), patch.object(instances, 'get_manager') as manager,
+              patch.object(instances, 'get_core', return_value=SimpleNamespace(INST_DIR=self.root)),
+              patch.object(instances, 'resolve_launch_version', return_value='fabric-loader-0.18-26.3'),
+              patch.object(instances, 'subprocess', Mock(Popen=Mock(return_value=proc))),
+              patch.object(instances, '_touch_last_played'), patch.object(instances, 'serialize'),
+              patch('sidecar.services.supporter.get_supporter_status', return_value={})):
+            result = instances._run_game(self.ctx, self.inst, 'player', 4096, '', 'java21')
+        java.resolve_java_executable.assert_called_once_with('26.3', 'java21')
+        self.assertEqual(manager.return_value.build_command.call_args.args[0], 'fabric-loader-0.18-26.3')
+        self.assertEqual(manager.return_value.build_command.call_args.args[5], 'java25')
+        self.assertTrue(result['stopped'])
+        self.assertEqual(result['exit_code'], 1)
+        self.assertNotIn(proc, instances._stop_requested)

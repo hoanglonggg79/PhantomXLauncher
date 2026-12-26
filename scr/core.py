@@ -114,7 +114,7 @@ if platform.system() == "Windows":
 
 
 APP_NAME    = "PhantomX"
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.3.0"
 APP_AUTHOR  = "PhantomXTeam"
 KEYRING_SVC = "PhantomXLauncher"
 WATERMARK   = "Phát triển bởi HoangLong ❤️ 🇻🇳"
@@ -1540,17 +1540,12 @@ class MinecraftManager:
     def pre_launch_cleanup(self, game_dir: str, cb_log=None):
         removed = 0
         base = Path(game_dir)
-        for pattern in ["*.tmp", "*.lock"]:
-            for f in base.rglob(pattern):
-                try:
-                    f.unlink()
-                    removed += 1
-                except Exception:
-                    pass
+        # World locks and temporary files may belong to Minecraft or mods.
+        # Limit automatic housekeeping to old crash reports.
         crash_dir = base / "crash-reports"
         if crash_dir.exists():
             crashes = sorted(
-                crash_dir.glob("*.txt"),
+                crash_dir.glob("crash-*.txt"),
                 key=lambda f: f.stat().st_mtime,
                 reverse=True,
             )
@@ -1561,7 +1556,7 @@ class MinecraftManager:
                 except Exception:
                     pass
         if cb_log:
-            cb_log(f"🧹 Pre-launch cleanup: removed {removed} temp file(s)")
+            cb_log(f"🧹 Pre-launch cleanup: removed {removed} old crash report(s)")
         logger.info(f"Pre-launch cleanup done ({removed} files) in {game_dir}")
 
     def scan_mods(self, mods_dir: Path) -> List[Dict]:
