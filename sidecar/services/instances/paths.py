@@ -14,6 +14,7 @@ from .errors import InstanceError
 
 
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$")
+WINDOWS_DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", re.IGNORECASE)
 CONFIG_NAME = "instance.json"
 OPENABLE_SUBDIRS = frozenset(
     {"mods", "saves", "config", "resourcepacks", "shaderpacks", "screenshots", "logs",
@@ -27,10 +28,13 @@ def validate_name(name: str) -> str:
     resolved path is confirmed to stay inside INST_DIR.
     """
     clean = (name or "").strip()
-    if not NAME_PATTERN.match(clean) or clean in {".", ".."}:
+    if not NAME_PATTERN.fullmatch(clean):
         raise InstanceError(
             "Invalid name: use 1-64 chars from letters, digits, space, dot, dash, underscore"
         )
+
+    if clean.endswith('.') or WINDOWS_DEVICE.fullmatch(clean.partition('.')[0].rstrip()):
+        raise InstanceError('Invalid Windows folder name: reserved device or trailing dot')
 
     inst_dir = Path(get_core().INST_DIR)
     resolved = (inst_dir / clean).resolve()

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .models import JavaInfo
 
-_VERSION = re.compile(r'\b(?:openjdk|java)\s+version\s+"?(?:1\.)?(\d+)', re.IGNORECASE)
+_VERSION = re.compile(r'^\s*(?:openjdk|java)\s+version\s+"?(?:1\.)?(\d+)', re.IGNORECASE)
 
 
 def to_console_java_exe(path_str: str) -> str:
@@ -26,7 +26,7 @@ def get_java_info(java_exe: str | Path) -> JavaInfo | None:
             encoding='utf-8', errors='replace',
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:
         return None

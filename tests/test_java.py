@@ -42,7 +42,9 @@ class JavaSelectionTests(unittest.TestCase):
         with patch.object(probe.subprocess, 'run') as run:
             for version, expected in [('1.8.0_442', 8), ('17.0.12', 17), ('25-ea', 25)]:
                 line = f'openjdk version "{version}"'
-                run.return_value = subprocess.CompletedProcess([], 0, line + '\n64-Bit Server VM', 'Agent version 2')
+                run.return_value = subprocess.CompletedProcess(
+                    [], 0, line + '\n64-Bit Server VM', 'Picked up JAVA_TOOL_OPTIONS: -Dlabel="Java version 11"'
+                )
                 info = java.get_java_info(self.root / 'javaw.exe')
                 self.assertEqual(info['major'], expected)
                 self.assertEqual(info['version_string'], line)
@@ -156,6 +158,19 @@ class JavaInstallerTests(unittest.TestCase):
         self.assertEqual(result['settings']['java_path'], str(self.exe))
         self.assertEqual(result['path'], str(self.exe))
         self.assertEqual(list(self.root.iterdir()), [self.dest])
+
+    def test_corrupt_deflate_stream_retries_next_source(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('bin/java.exe', b'broken')
+        damaged = bytearray(data.getvalue())
+        # Set the reserved DEFLATE block type after the local file header and filename.
+        damaged[30 + len('bin/java.exe')] |= 6
+        self.sources.return_value = [DownloadSource('bad', 'first'), DownloadSource('good', 'second')]
+        self.get.side_effect = [response(bytes(damaged)), response(runtime_zip())]
+        installer._install(21, self.ctx)
+        self.assertEqual(self.exe.read_bytes(), b'new')
+        self.probe.assert_called_once()
 
     def test_save_failure_rolls_back_existing_runtime(self):
         self.save.side_effect = OSError('disk full')

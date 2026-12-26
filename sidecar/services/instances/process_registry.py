@@ -93,5 +93,5 @@ def is_running(name: str) -> bool:
     return registry.is_running(name)
 
 
-def preparation(inst):
-    return registry.exclusive((inst.name, inst.game_dir))
+def preparation(inst, *destinations: tuple[str, Path]):
+    return registry.exclusive((inst.name, inst.game_dir), *destinations)

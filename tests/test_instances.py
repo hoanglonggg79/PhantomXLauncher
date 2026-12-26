@@ -58,6 +58,53 @@ class InstanceServiceTests(unittest.TestCase):
         self.inst = Instance('original', '1.21', game_dir=str(self.root / 'original'))
         self.inst.save()
 
+    def test_windows_aliases_cannot_be_used_as_distinct_instances(self):
+        for name in ('original.', 'CON', 'aux.txt', 'LPT1.world'):
+            with self.subTest(name=name), self.assertRaises(instances.InstanceError):
+                instances.validate_name(name)
+        self.assertEqual(instances.validate_name('Console.1'), 'Console.1')
+
+    def test_copied_config_uses_its_own_directory_for_edits(self):
+        copy = self.root / 'copy'
+        copy.mkdir()
+        (copy / 'instance.json').write_bytes(self.inst.config_path.read_bytes())
+        self.assertEqual({item['name'] for item in instances.list_instances()}, {'original', 'copy'})
+        instances.update_instance('copy', notes='independent')
+        self.assertEqual(instances.get_instance('copy').notes, 'independent')
+        self.assertEqual(instances.get_instance('original').notes, '')
+
+    def test_queued_tasks_reject_replacement_with_same_name_and_version(self):
+        with (patch.object(operations, 'start_task') as task,
+              patch.object(installer, 'start_task', task), patch.object(launcher, 'start_task', task),
+              patch.object(launcher, 'load_settings', return_value={})):
+            instances.delete_instance('original', delete_files=True)
+            instances.clone_instance('original', 'copy')
+            instances.install_instance('original')
+            instances.launch_instance('original')
+        instances.update_instance('original', 'moved')
+        self.inst.created_at = 'replacement'
+        self.inst.save()
+        for call in task.call_args_list:
+            with self.assertRaises(instances.InstanceError) as error:
+                call.args[0](Mock())
+            self.assertEqual(error.exception.status, 409)
+        self.assertTrue(self.inst.config_path.exists())
+        self.assertFalse((self.root / 'copy').exists())
+
+    def test_interrupted_delete_remains_listed_and_can_be_retried(self):
+        (self.inst.instance_dir / 'a.txt').touch()
+        (self.inst.instance_dir / 'b.txt').touch()
+        ctx = Mock()
+        ctx.check_cancelled.side_effect = [None, None, TaskCancelled]
+        with patch.object(operations, 'start_task', side_effect=lambda fn, **kw: fn(ctx)):
+            with self.assertRaises(TaskCancelled):
+                instances.delete_instance('original', delete_files=True)
+            self.assertFalse((self.inst.instance_dir / 'a.txt').exists())
+            self.assertEqual(instances.get_instance('original').name, 'original')
+            ctx.check_cancelled.side_effect = None
+            instances.delete_instance('original', delete_files=True)
+        self.assertFalse(self.inst.instance_dir.exists())
+
     def test_busy_destination_blocks_create_clone_and_rename(self):
         dest = Instance('copy', '1.21', game_dir=str(self.root / 'copy'))
         with instances.preparation(dest), patch.object(operations, 'start_task', side_effect=lambda fn, **kw: fn(Mock())):

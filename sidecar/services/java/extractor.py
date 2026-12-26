@@ -29,6 +29,8 @@ def extract_runtime(archive: Path, dest: Path, ctx: TaskContext) -> None:
                 raise zipfile.BadZipFile(f'Invalid Java archive entry: {entry.filename}')
             if not entry.filename.startswith(prefix):
                 continue
+            if entry.flag_bits & 1 or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise zipfile.BadZipFile(f'Unsupported Java archive entry: {entry.filename}')
             target = (base / entry.filename.removeprefix(prefix)).resolve()
             if base not in target.parents:
                 raise zipfile.BadZipFile('Invalid Java archive layout')

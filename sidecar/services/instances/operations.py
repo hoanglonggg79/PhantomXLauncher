@@ -11,7 +11,7 @@ from sidecar.utils.file_ops import safe_copy, safe_copytree, safe_delete, safe_r
 from .errors import InstanceError
 from .paths import CONFIG_NAME, assert_inside_instances, instance_path, require_instance_dir, validate_name
 from .process_registry import registry, is_running
-from .repository import get_instance, save_instance
+from .repository import get_instance, prepare_current, save_instance
 from .serialization import serialize
 
 
@@ -53,9 +53,18 @@ def delete_instance(name: str, delete_files: bool = False) -> Dict[str, Any]:
             "task_id": None,
         }
 
+    # Even unreadable configs can be deleted. Bind the request to this file revision.
+    config = target / CONFIG_NAME
+    revision = config.stat()
+
     def delete(ctx):
         with registry.exclusive((clean, target)):
             require_instance_dir(clean)
+            current = config.stat()
+            if (current.st_dev, current.st_ino, current.st_mtime_ns) != (
+                revision.st_dev, revision.st_ino, revision.st_mtime_ns
+            ):
+                raise InstanceError(f"Instance changed while deletion was queued: {clean}", status=409)
             return _delete_files(ctx, clean, target)
 
     task_id = start_task(delete, name=f"delete-{clean}")
@@ -73,9 +82,8 @@ def _delete_files(ctx: TaskContext, clean: str, target: Path) -> Dict[str, Any]:
     ctx.log(f"Deleting '{clean}' — {target}")
 
     ctx.check_cancelled()
-    safe_delete(target / CONFIG_NAME, missing_ok=False, label="delete instance.json").unwrap()
-
-    entries = sorted(target.iterdir()) if target.is_dir() else []
+    # Keep metadata until final removal so a cancelled or locked delete can be retried.
+    entries = sorted(entry for entry in target.iterdir() if entry != target / CONFIG_NAME)
     total = len(entries) + 1
     locked: List[str] = []
 
@@ -93,6 +101,7 @@ def _delete_files(ctx: TaskContext, clean: str, target: Path) -> Dict[str, Any]:
             f"({', '.join(locked[:5])}) — close Minecraft and try again"
         )
 
+    ctx.check_cancelled()
     ctx.progress(total, total, "Removing instance folder")
     safe_rmtree(target).unwrap()
     ctx.log(f"'{clean}' deleted")
@@ -161,10 +170,11 @@ def clone_instance(
         raise InstanceError(f"'{clean}' is running — stop the game before cloning it")
 
     skip = _clone_skip_set(copy_saves, copy_configs, copy_mods)
+    original = get_instance(clean)
 
     def clone(ctx):
-        with registry.exclusive((clean, src), (target_name, dest)):
-            return _clone(ctx, get_instance(clean), src, target_name, dest, skip)
+        with prepare_current(original, (target_name, dest)) as current:
+            return _clone(ctx, current, src, target_name, dest, skip)
 
     task_id = start_task(clone, name=f"clone-{clean}")
     logger.info(

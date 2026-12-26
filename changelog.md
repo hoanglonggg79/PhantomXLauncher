@@ -1,4 +1,7 @@
 1.3.0
++ Kept interrupted instance deletions visible for retry and rejected stale jobs after an instance was replaced or its loader changed
++ Fixed copied instances editing the original folder and rejected reserved Windows names and trailing dots
++ Ignored Java version text in startup warnings and retried alternate sources for damaged or unsupported Java ZIP entries
 + Split Java management into runtime discovery, version probing, selection and a staged installation pipeline
 + Avoided duplicate Java probes during scans and checked configured and managed runtimes before selecting them
 + Verified Java archive sizes, available SHA-256 checksums and runtime versions before replacing existing installations

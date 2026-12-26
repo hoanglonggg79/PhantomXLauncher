@@ -67,6 +67,8 @@ def _queue_install(inst) -> Dict[str, Any]:
 
 
 def _install(ctx: TaskContext, inst) -> Dict[str, Any]:
+    if inst.loader not in LOADERS:
+        raise InstanceError(f"Unknown loader: {inst.loader}")
     Path(inst.game_dir).mkdir(parents=True, exist_ok=True)
     incomplete_marker(inst).touch()
     return _install_files(ctx, inst)
@@ -94,12 +96,10 @@ def _install_files(ctx: TaskContext, inst) -> Dict[str, Any]:
                 ctx.log(f"Resolved Fabric loader version: {resolved}")
 
         ctx.log(f"Installing {inst.loader} {inst.loader_version or '(latest)'}")
-        from sidecar.services.java import resolve_java_executable
+        from sidecar.services.java import resolve_java_executable, to_console_java_exe
         java = resolve_java_executable(inst.version_id, java_path)
         if not java:
-            java = mgr.find_java_for_version(inst.version_id) or mgr.find_java() or ""
-        if java and java.lower().endswith("javaw.exe"):
-            java = java[:-9] + "java.exe"
+            java = to_console_java_exe(mgr.find_java_for_version(inst.version_id) or mgr.find_java() or "")
 
         if java:
             ctx.log(f"Using Java runtime: {java}")
@@ -133,7 +133,7 @@ def _install_files(ctx: TaskContext, inst) -> Dict[str, Any]:
             ok = mgr.install_forge(
                 inst.version_id, forge_version, inst.game_dir, java, cb_log=ctx.log
             )
-        else:
+        else:  # NeoForge
             if not inst.loader_version:
                 raise RuntimeError("NeoForge requires an explicit loader_version")
             ok = mgr.install_neoforge(

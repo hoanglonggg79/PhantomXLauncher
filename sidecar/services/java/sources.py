@@ -64,6 +64,7 @@ def download_sources(major: int, ctx: TaskContext) -> list[DownloadSource]:
         ctx.log('Adoptium unavailable, checking mirrors…', level='warning')
         filename = _mirror_filename(major, ctx)
         size, checksum = 0, ''
+    ctx.check_cancelled()
     if filename:
         for base in ADOPTIUM_MIRRORS:
             sources.append(DownloadSource(

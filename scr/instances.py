@@ -73,6 +73,8 @@ class Instance:
             if not isinstance(data, dict):
                 raise ValueError('Expected an instance object')
             data.setdefault("game_dir", str(path.parent))
+            # Legacy metadata has no creation date. Do not invent a new identity on each read.
+            data.setdefault("created_at", "")
             return cls.from_dict(data)
         except (OSError, ValueError) as e:
             logger.error(f"Failed to load instance {path}: {e}")

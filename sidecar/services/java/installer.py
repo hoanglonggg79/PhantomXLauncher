@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import threading
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,7 @@ def _stage(major: int, work: Path, ctx: TaskContext) -> tuple[Path, JavaInfo]:
             if not info or info['major'] != major:
                 raise OSError(f'Expected Java {major}, got {info["major"] if info else "unknown"}')
             return staged, info
-        except (requests.RequestException, OSError, zipfile.BadZipFile, EOFError) as exc:
+        except (requests.RequestException, OSError, zipfile.BadZipFile, zlib.error, EOFError) as exc:
             ctx.check_cancelled()
             last_error = f'{source.label}: {exc}'
             ctx.log(last_error, level='warning')
