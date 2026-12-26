@@ -1,4 +1,6 @@
 import hashlib
+import io
+import zipfile
 import json
 import os
 import tempfile
@@ -114,6 +116,61 @@ class RepairTests(unittest.TestCase):
         self.get.side_effect = requests.ConnectionError
         with self.assertRaisesRegex(RuntimeError, 'Mojang'):
             repair.check_files(self.ctx, self.inst, deep=True)
+
+    def profile(self, loader, build, libraries):
+        self.inst.loader = loader
+        self.inst.loader_version = build
+        prefix = loader + '-loader' if loader in ('fabric', 'quilt') else loader
+        name = f'{prefix}-{build}-{self.inst.version_id}'
+        folder = self.root / 'versions' / name
+        folder.mkdir(parents=True)
+        (folder / f'{name}.json').write_text(json.dumps(dict(
+            mainClass='Main', inheritsFrom=self.inst.version_id, libraries=libraries)))
+
+    def test_maven_loader_jar_repair_and_offline_launch(self):
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, 'w') as archive:
+            archive.writestr('Main.class', b'abc')
+        relative = 'org/example/api/2/api-2-client.jar'
+        url = 'https://repo.example/' + relative
+        self.files[url] = jar.getvalue()
+        for loader in ('fabric', 'quilt'):
+            with self.subTest(loader=loader):
+                lib = dict(name='org.example:api:2:client@jar', url='https://repo.example/')
+                self.profile(loader, '0.18', [lib, lib, dict(name='a:b:2', rules=[{'action': 'disallow'}])])
+                target = self.root / 'libraries' / relative
+                target.unlink(missing_ok=True)
+                result = repair.check_files(self.ctx, self.inst)
+                self.assertEqual(result['scanned_loader_libs'], 1)
+                self.assertEqual(target.read_bytes(), jar.getvalue())
+                self.get.reset_mock()
+                repair.check_files(self.ctx, self.inst)
+                self.get.assert_not_called()
+                target.write_bytes(b'broken')
+                self.files[url] = b'<html>error</html>'
+                with self.assertRaises(RuntimeError):
+                    repair.check_files(self.ctx, self.inst, deep=True)
+                self.assertEqual(target.read_bytes(), b'broken')
+                self.files[url] = jar.getvalue()
+                repair.check_files(self.ctx, self.inst, deep=True)
+                self.assertEqual(target.read_bytes(), jar.getvalue())
+
+    def test_forge_artifact_pinned_build_and_no_url(self):
+        for loader in ('forge', 'neoforge'):
+            with self.subTest(loader=loader):
+                self.profile(loader, '21.4.10', [dict(name='wrong:build:1')])
+                meta = dict(path='example.jar', url='explicit', size=3, sha1=hashlib.sha1(b'abc').hexdigest())
+                self.files['explicit'] = b'abc'
+                self.profile(loader, '21.4.1', [dict(downloads=dict(artifact=meta))])
+                target = self.root / 'libraries/example.jar'
+                target.parent.mkdir(exist_ok=True)
+                target.write_bytes(b'bad')
+                repair.check_files(self.ctx, self.inst, deep=True)
+                self.assertEqual(target.read_bytes(), b'abc')
+                self.profile(loader, '2', [dict(downloads=dict(artifact=dict(path='patched.jar', url='')))])
+                with self.assertRaisesRegex(RuntimeError, 'Tiếp tục cài đặt'):
+                    repair.check_files(self.ctx, self.inst)
+                self.assertTrue(instances.incomplete_marker(self.inst).exists())
 
     def analyze(self, content, filename='logs/latest.log'):
         path = self.root / filename

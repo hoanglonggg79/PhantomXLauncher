@@ -8,12 +8,15 @@ import shutil
 import tempfile
 import time
 import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import requests
+from loguru import logger
 
+from minecraft_launcher_lib.command import get_library_path
 from minecraft_launcher_lib.install import get_natives, parse_rule_list
 from sidecar.services.instances import get_instance, preparation, resolve_launch_version, incomplete_marker
 from sidecar.services.tasks import TaskCancelled, TaskContext
@@ -31,12 +34,9 @@ MAX_WORKERS = 6
 def sha1_file(path: Path) -> str:
     """Compute SHA-1 hash of a file efficiently using 64KB chunks."""
     h = hashlib.sha1()
-    try:
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(65536), b""):
-                h.update(chunk)
-    except OSError:
-        return ""
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
     return h.hexdigest()
 
 
@@ -50,12 +50,42 @@ def _child(root: Path, name: str) -> Path:
 def _healthy(path: Path, meta: dict, deep: bool) -> bool:
     try:
         size = path.stat().st_size
-    except OSError:
+    except FileNotFoundError:
         return False
     expected = meta.get('size')
     if (expected is None and not size) or (expected is not None and size != expected):
         return False
-    return not deep or not meta.get('sha1') or sha1_file(path) == meta['sha1']
+    if deep and meta.get('sha1'):
+        return sha1_file(path) == meta['sha1'].lower()
+    if deep and meta.get('loader_jar'):
+        # Some loader repositories publish no checksum. At least reject HTML,
+        # truncated archives and damaged ZIP members before replacing the JAR.
+        try:
+            with zipfile.ZipFile(path) as jar:
+                return bool(jar.filelist) and jar.testzip() is None
+        except (zipfile.BadZipFile, zlib.error, EOFError):
+            return False
+    return True
+
+
+def _loader_artifact(lib: dict) -> dict:
+    """Resolve explicit Forge artifacts and Fabric/Quilt Maven coordinates."""
+    artifact = lib.get('downloads', {}).get('artifact') or {}
+    relative = artifact.get('path')
+    if not relative:
+        name = lib.get('name', '')
+        if not isinstance(name, str) or not re.fullmatch(r'[\w.-]+(?::[\w.+-]+){2,3}(?:@[\w.-]+)?', name):
+            raise RuntimeError(f'Tọa độ Maven không hợp lệ: {name}')
+        relative = Path(get_library_path(name, '')).relative_to('libraries').as_posix()
+    # An explicitly empty URL denotes an installer-generated file (e.g. Forge patches).
+    url = artifact.get('url')
+    if url is None:
+        repo = lib.get('url', 'https://libraries.minecraft.net')
+        url = f"{repo.rstrip('/')}/{relative}" if repo else ''
+    return {**artifact, 'path': relative, 'url': url,
+            'size': artifact.get('size', lib.get('size')),
+            'sha1': artifact.get('sha1') or lib.get('sha1'),
+            'loader_jar': relative.lower().endswith('.jar')}
 
 
 def _restore(ctx: TaskContext, path: Path, meta: dict) -> None:
@@ -79,7 +109,7 @@ def _restore(ctx: TaskContext, path: Path, meta: dict) -> None:
                         ctx.check_cancelled()
                         f.write(chunk)
             if not _healthy(tmp, meta, True):
-                raise OSError('Sai kích thước hoặc SHA-1')
+                raise OSError('Sai kích thước, SHA-1 hoặc cấu trúc JAR')
             ctx.check_cancelled()
             tmp.replace(path)
             return
@@ -96,7 +126,7 @@ def _metadata(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
         return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
         return {}
 
 
@@ -142,7 +172,10 @@ def check_files(ctx: TaskContext, inst, *, deep: bool = False) -> Dict[str, Any]
     except TaskCancelled:
         raise
     except Exception:
-        marker.touch()
+        try:
+            marker.touch()
+        except OSError as exc:
+            logger.error(f'Không thể đánh dấu cài đặt chưa hoàn tất: {exc}')
         raise
     marker.unlink(missing_ok=True)
     ctx.log(f"Kiểm tra hoàn tất trong {result['elapsed']}s. Đã khôi phục {result['restored']} file.")
@@ -165,6 +198,7 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
         "version": mc_ver,
         "scanned_jar": 0,
         "scanned_libs": 0,
+        "scanned_loader_libs": 0,
         "scanned_assets": 0,
         "restored_jar": 0,
         "restored_libs": 0,
@@ -188,23 +222,50 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
         ctx.check_cancelled()
         summary[f'scanned_{kind}'] += 1
         if not _healthy(path, meta, deep):
+            if meta.get('loader_jar') and not meta.get('url'):
+                raise RuntimeError(f'{inst.loader}: {path.name} bị thiếu hoặc hỏng. Chọn Tiếp tục cài đặt để tạo lại thư viện.')
             pending[path] = (meta, kind)
 
     scan(ver_dir / f'{mc_ver}.jar', data['downloads']['client'], 'jar')
     lib_dir = game_dir / 'libraries'
-    for lib in data['libraries']:
+    loader_libs = []
+    if launch_id != mc_ver:
+        profile = _metadata(game_dir / 'versions' / launch_id / f'{launch_id}.json')
+        loader_libs = profile.get('libraries')
+        if not isinstance(loader_libs, list) or not loader_libs:
+            raise RuntimeError(f'Cấu hình {launch_id} thiếu danh sách thư viện. Chọn Tiếp tục cài đặt.')
+    seen_libs = {}
+    for position, lib in enumerate(loader_libs + data['libraries']):
+        is_loader = position < len(loader_libs)
         if 'rules' in lib and not parse_rule_list(lib['rules'], {}):
             continue
         downloads = lib.get('downloads', {})
-        artifact = downloads.get('artifact')
+        artifact = _loader_artifact(lib) if is_loader else downloads.get('artifact')
         if artifact and artifact.get('path'):
-            scan(_child(lib_dir, artifact['path']), artifact, 'libs')
+            path = _child(lib_dir, artifact['path'])
+            if path not in seen_libs:
+                seen_libs[path] = artifact
+                if is_loader:
+                    summary['scanned_loader_libs'] += 1
+            else:
+                # Keep the loader repository but retain stronger inherited metadata.
+                previous = seen_libs[path]
+                for key in ('sha1', 'size'):
+                    if previous.get(key) is None and artifact.get(key) is not None:
+                        previous[key] = artifact[key]
         native = get_natives(lib) if 'natives' in lib else ''
         if native:
-            meta = downloads['classifiers'][native]
+            meta = downloads.get('classifiers', {}).get(native)
+            if not meta:
+                raise RuntimeError(f"Thiếu thông tin thư viện native {native}: {lib.get('name')}")
             archive = _child(lib_dir, meta['path'])
             scan(archive, meta, 'libs')
             natives.append((archive, tuple(lib.get('extract', {}).get('exclude', []))))
+
+    for path, artifact in seen_libs.items():
+        scan(path, artifact, 'libs')
+    if loader_libs:
+        ctx.log(f"Đã kiểm tra {summary['scanned_loader_libs']} thư viện của {launch_id}.")
 
     if deep:
         ctx.progress(2, 4, 'Kiểm tra tài nguyên...')

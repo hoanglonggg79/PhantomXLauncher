@@ -367,20 +367,27 @@ def resolve_launch_version(inst) -> str:
         keyword = inst.loader.lower()
         loader_version = (getattr(inst, "loader_version", "") or "").strip()
         # NeoForge profiles can omit Minecraft's version from the folder name.
-        # Prefer the pinned build and always check its parent before launching.
+        # Match whole build IDs: 21.4.1 must not select 21.4.10.
         for d in sorted(versions_dir.iterdir(), reverse=True):
             if keyword not in d.name.lower() or (keyword == 'forge' and 'neoforge' in d.name.lower()):
                 continue
             if keyword == 'fabric' and loader_version and d.name != f'fabric-loader-{loader_version}-{inst.version_id}':
                 continue
+            if loader_version and keyword != 'fabric':
+                build = loader_version.removeprefix(f'{inst.version_id}-')
+                if not re.search(rf'(?:^|-){re.escape(build)}(?:-|$)', d.name):
+                    continue
             try:
                 profile = json.loads((d / f'{d.name}.json').read_text(encoding='utf-8'))
-            except (OSError, ValueError):
+            except FileNotFoundError:
+                continue
+            except ValueError as exc:
+                logger.warning(f'Invalid loader profile {d.name}: {exc}')
                 continue
             if not isinstance(profile, dict) or not profile.get('mainClass'):
                 continue
             parent = profile.get('inheritsFrom')
-            if parent == inst.version_id or (not parent and inst.version_id in d.name):
+            if parent == inst.version_id or (not parent and re.search(rf'(?:^|-){re.escape(inst.version_id)}(?:-|$)', d.name)):
                 return d.name
 
     return inst.version_id
