@@ -30,7 +30,7 @@ class ProcessRegistry:
     @contextmanager
     def exclusive(self, *targets: tuple[str, str | Path]) -> Iterator[None]:
         """Reserve all source/destination directories atomically, without waiting."""
-        keys = {os.path.normcase(os.path.abspath(path)): name for name, path in targets}
+        keys = {os.path.normcase(str(Path(path).resolve())): name for name, path in targets}
         with self._lock:
             for key, name in keys.items():
                 if key in self._busy or os.path.normcase(name) in self._games:

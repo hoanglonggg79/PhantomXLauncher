@@ -11,6 +11,8 @@ from sidecar.services.marketplace.installer import (
     validate_download_url,
     validate_mod_filename,
 )
+from sidecar.services.instances.errors import InstanceError
+from sidecar.services.instances.process_registry import ProcessRegistry
 from sidecar.services.modpack import safe_mod_filename
 
 
@@ -94,6 +96,24 @@ class ModpackValidationTests(unittest.TestCase):
                 resolve_upload_path(str(outside))
             self.assertEqual(ctx.exception.status_code, 400)
             self.assertTrue(outside.is_file())
+
+
+class RegistryKeyTests(unittest.TestCase):
+    def test_short_path_spelling_shares_reservation(self):
+        import ctypes
+
+        with TemporaryDirectory() as tmp:
+            target = Path(tmp) / "inst"
+            target.mkdir()
+            buffer = ctypes.create_unicode_buffer(512)
+            length = ctypes.windll.kernel32.GetShortPathNameW(str(target), buffer, 512)
+            if not length or buffer.value == str(target.resolve()):
+                self.skipTest("no distinct 8.3 short path on this machine")
+            registry = ProcessRegistry()
+            with registry.exclusive(("inst", buffer.value)):
+                with self.assertRaises(InstanceError):
+                    with registry.exclusive(("inst", target)):
+                        pass
 
 
 if __name__ == "__main__":

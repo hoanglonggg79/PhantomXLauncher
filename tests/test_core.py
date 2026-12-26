@@ -134,4 +134,4 @@ assert subprocess.Popen.__init__ is original
             items = instances.list_instances()
         self.assertEqual([item['name'] for item in items], ['old'])
         self.assertEqual(items[0]['loader'], 'vanilla')
-        self.assertEqual(items[0]['game_dir'], str(self.root / 'old'))
+        self.assertEqual(Path(items[0]['game_dir']).resolve(), (self.root / 'old').resolve())
