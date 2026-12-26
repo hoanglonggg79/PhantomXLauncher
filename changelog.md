@@ -1,4 +1,10 @@
 1.3.0
++ Split the app store into Zustand slices and moved task streams, polling and launcher window handling into a shared runtime
++ Split Marketplace into Modrinth and CurseForge providers with shared HTTP, bounded project cache, compatibility checks and installation
++ Fixed stale searches, mod versions and instance polls overwriting newer results, and late cancellation errors replacing completed task status
++ Preserved selected mod compatibility metadata during installation and prevented mod replacement while an instance is busy
++ Limited CurseForge searches to mods and corrected fallback download links for file IDs and filenames with spaces
++ Added regression tests for task events, Marketplace requests, provider behavior and mod installation
 + Split the core into Minecraft, Java, downloads, loaders, launch commands, mods, instances and legacy workers
 + Shared Java and loader profile selection between the sidecar and legacy launcher
 + Fixed NeoForge retries losing the selected Java and Fabric installs accepting the wrong profile

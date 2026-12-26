@@ -21,8 +21,6 @@ class InstallModPayload(BaseModel):
     file_id: str = Field(default="")
     download_url: str
     filename: str
-    # Compatibility metadata of the *selected* file. Optional so older clients
-    # keep working; when present it is authoritative for validation.
     version_loaders: List[str] = Field(default_factory=list)
     version_game_versions: List[str] = Field(default_factory=list)
 
@@ -42,18 +40,7 @@ def search_mods(
     Search mods on Modrinth or CurseForge.
     All CurseForge requests are safely proxied through the Python Sidecar to preserve secrets.
     """
-    src = source.lower()
-    if src == "curseforge":
-        return marketplace.search_curseforge(
-            query=q,
-            mc_version=mc_version,
-            loader=loader,
-            category=category,
-            sort=sort,
-            page=page,
-            page_size=page_size,
-        )
-    return marketplace.search_modrinth(
+    return marketplace.get_provider(source).search(
         query=q,
         mc_version=mc_version,
         loader=loader,
@@ -69,11 +56,7 @@ def get_project(source: str, project_id: str) -> Dict[str, Any]:
     """
     Retrieve project details, including icon, raw icon and image/screenshot gallery.
     """
-    src = source.lower()
-    if src == "curseforge":
-        data = marketplace.get_curseforge_project(project_id)
-    else:
-        data = marketplace.get_modrinth_project(project_id)
+    data = marketplace.get_provider(source).get_project(project_id)
 
     if "error" in data:
         raise HTTPException(
@@ -112,15 +95,12 @@ def get_versions(
         mc_version = mc_version or resolved["mc_version"]
         loader = loader or resolved["loader"]
         if not loader:
-            # Vanilla instance: no loader can ever match, so return an explicit
-            # empty list instead of unrelated files.
             logger.info(f"versions {project_id}: instance '{instance_name}' is vanilla, no loader filter")
             return []
 
-    fetch = (marketplace.get_curseforge_versions if source.lower() == 'curseforge'
-             else marketplace.get_modrinth_versions)
+    provider = marketplace.get_provider(source)
     try:
-        return fetch(project_id=project_id, mc_version=mc_version, loader=loader)
+        return provider.get_versions(project_id=project_id, mc_version=mc_version, loader=loader)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -142,21 +122,18 @@ def install_mod(payload: InstallModPayload) -> Dict[str, Any]:
             detail=f"Instance '{payload.instance_name}' does not exist.",
         )
 
-    # State Guard: Check if game is running
     if inst_svc.is_running(payload.instance_name):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Instance '{payload.instance_name}' đang chạy game. Vui lòng tắt Minecraft trước khi cài đặt mod!",
         )
 
-    # Clean filename
     clean_filename = payload.filename.strip()
     if not clean_filename.endswith(".jar"):
         clean_filename = f"{clean_filename}.jar"
 
-    # Compatibility gate: refuse a jar that cannot run in this instance, with a
-    # message that names the loader/version, instead of installing it silently.
     try:
+        # The selected file's metadata takes precedence over filename heuristics.
         marketplace.validate_mod_compat(
             instance,
             clean_filename,
@@ -178,6 +155,8 @@ def install_mod(payload: InstallModPayload) -> Dict[str, Any]:
             project_title=payload.project_title or payload.project_id,
             source=payload.source,
             ctx=ctx,
+            version_loaders=payload.version_loaders,
+            version_game_versions=payload.version_game_versions,
         ),
         name=f"install_mod:{clean_filename}",
     )
