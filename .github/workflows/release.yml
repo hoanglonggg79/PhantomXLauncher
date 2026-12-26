@@ -1,25 +1,19 @@
-name: Build & Release
+name: Build PhantomX (Windows)
 
-#   1. Push một tag dạng v1.2.1  -> build + tạo GitHub Release
-#      Số phiên bản trong tag được ghi vào TOÀN BỘ file khai báo version
-#      (scr/core.py, package.json, Cargo.toml, tauri.conf.json, version.txt...)
-#      bằng bump-version.py — xem step "Sync app version from tag".
-#   2. Bấm tay trong tab Actions -> chỉ build, tải file .zip ở mục Artifacts
+# Tải bản portable trong Actions → Artifacts, giải nén rồi chạy PhantomX.exe.
 
 on:
   push:
+    branches: ["**"]
     tags:
       - "v*"
-  # push:
-  #   branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
-# Không cho hai lượt release chạy chồng lên nhau trên cùng một tag.
 concurrency:
-  group: release-${{ github.ref }}
+  group: build-windows-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -36,10 +30,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          # Cần lịch sử đầy đủ để `gh release create --generate-notes` và mọi
-          # bước so sánh tag hoạt động chính xác.
-          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -83,8 +73,7 @@ jobs:
           else
             VERSION="$(sed -n 's/.*APP_VERSION *= *"\([^"]*\)".*/\1/p' scr/core.py | head -1)"
           fi
-          # Tên tag do người tạo tag quyết định; chỉ giữ ký tự an toàn trước khi
-          # đưa vào tên file và tiêu đề release.
+          # Chỉ giữ ký tự an toàn cho tên artifact.
           VERSION="$(printf '%s' "$VERSION" | tr -cd '0-9A-Za-z._-')"
           if [ -z "$VERSION" ]; then
             echo "::error::Không xác định được phiên bản (tag không hợp lệ và không đọc được APP_VERSION)."
@@ -96,10 +85,7 @@ jobs:
           echo "version4=$VERSION4" >> "$GITHUB_OUTPUT"
           echo "Building version: $VERSION (Nuitka: $VERSION4)"
 
-      # Ghi số phiên bản của tag vào mọi file khai báo version TRƯỚC khi build.
-      # Thiếu bước này, bản build vẫn tự khai APP_VERSION cũ trong khi version.txt
-      # trên main đã là version của tag, khiến update checker báo "có bản cập nhật"
-      # mãi không dứt (kể cả sau khi người dùng đã tải bản mới).
+      # Chỉ đồng bộ phiên bản trong thư mục build của runner.
       - name: Sync app version from tag
         if: github.ref_type == 'tag'
         shell: bash
@@ -201,81 +187,12 @@ jobs:
           echo "--- Nội dung gói portable ---"
           find staging -maxdepth 2 | head -40
 
-      - name: Create ZIP
-        shell: pwsh
-        run: |
-          $zipName = "PhantomX-${{ steps.version.outputs.version }}-win64.zip"
-          $zipPath = Join-Path (Get-Location) $zipName
-          # 7-Zip nhanh hơn hẳn Compress-Archive với gói Nuitka (~2000 file).
-          # Runner GitHub có sẵn 7-Zip; nếu không có thì rơi về Compress-Archive.
-          $sevenZip = "C:\Program Files\7-Zip\7z.exe"
-          if (Test-Path $sevenZip) {
-            Push-Location staging
-            & $sevenZip a -tzip -mx=7 $zipPath * | Out-Null
-            if ($LASTEXITCODE -ne 0) { Pop-Location; throw "7z thất bại (exit $LASTEXITCODE)" }
-            Pop-Location
-          } else {
-            Compress-Archive -Path staging/* -DestinationPath $zipName -Force
-          }
-          Write-Host "Đã tạo $zipName ($([math]::Round((Get-Item $zipPath).Length / 1MB, 1)) MB)"
-
+      # upload-artifact tự nén thư mục staging thành một file ZIP.
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: PhantomX-${{ steps.version.outputs.version }}-win64
-          path: PhantomX-*-win64.zip
+          path: staging/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-
-      - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          ZIP="PhantomX-${{ steps.version.outputs.version }}-win64.zip"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME đã tồn tại -> chỉ upload/ghi đè asset."
-            gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" "$ZIP" \
-              --title "PhantomX ${{ steps.version.outputs.version }}" \
-              --generate-notes
-          fi
-
-      - name: Sync version.txt on main
-        if: github.ref_type == 'tag'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          VERSION="${{ steps.version.outputs.version }}"
-          REPO="${{ github.repository }}"
-
-          SHA="$(gh api "repos/$REPO/contents/version.txt?ref=main" --jq .sha 2>/dev/null || true)"
-
-          # Nếu main đã đúng version này (trường hợp tag nằm trên main) thì bỏ qua,
-          # tránh sinh ra commit rỗng mỗi lần release.
-          if [ -n "$SHA" ]; then
-            REMOTE="$(gh api "repos/$REPO/contents/version.txt?ref=main" --jq .content 2>/dev/null \
-              | tr -d '\n\r' | base64 -d 2>/dev/null | tr -d '\r\n' || true)"
-            if [ "$REMOTE" = "$VERSION" ]; then
-              echo "version.txt trên main đã là $VERSION — bỏ qua."
-              exit 0
-            fi
-          fi
-
-          CONTENT="$(printf '%s' "$VERSION" | base64 -w0)"
-          if [ -n "$SHA" ]; then
-            gh api "repos/$REPO/contents/version.txt" -X PUT \
-              -f message="chore: version.txt -> $VERSION" \
-              -f content="$CONTENT" -f sha="$SHA" -f branch=main
-          else
-            gh api "repos/$REPO/contents/version.txt" -X PUT \
-              -f message="chore: thêm version.txt ($VERSION)" \
-              -f content="$CONTENT" -f branch=main
-          fi
-          echo "Đã cập nhật version.txt = $VERSION"
