@@ -375,7 +375,7 @@ export const useAppStore = create<AppState>((set, get) => {
         if (event.success && kind === 'repair') {
           get().notify({
             tone: 'success',
-            message: `Kiểm tra và sửa chữa toàn vẹn cho '${instanceName}' hoàn tất!`,
+            message: `Đã kiểm tra '${instanceName}'. Số file được khôi phục: ${event.result?.restored ?? 0}.`,
           })
           void get().refreshInstances()
         }

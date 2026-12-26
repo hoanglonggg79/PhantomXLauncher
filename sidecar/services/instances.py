@@ -6,6 +6,7 @@ import platform
 import re
 import subprocess
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -48,6 +49,7 @@ OPENABLE_SUBDIRS = frozenset(
 
 _processes: Dict[str, subprocess.Popen] = {}
 _proc_lock = threading.Lock()
+_preparing: set[str] = set()
 
 
 class InstanceError(Exception):
@@ -140,10 +142,30 @@ def is_running(name: str) -> bool:
     return proc is not None and proc.poll() is None
 
 
+@contextmanager
+def preparation(inst):
+    """Only one install, integrity check or launch may own an instance at a time."""
+    key = os.path.normcase(os.path.abspath(inst.game_dir))
+    with _proc_lock:
+        if key in _preparing or inst.name in _processes:
+            raise InstanceError(f"'{inst.name}' đang chạy hoặc đang được xử lý.", status=409)
+        _preparing.add(key)
+    try:
+        yield
+    finally:
+        with _proc_lock:
+            _preparing.remove(key)
+
+
+def incomplete_marker(inst) -> Path:
+    return Path(inst.game_dir) / '.phantomx-incomplete'
+
+
 def serialize(inst) -> Dict[str, Any]:
     mgr = get_manager()
     try:
-        installed = mgr.is_loader_installed(inst)
+        installed = (mgr.is_version_installed(inst.version_id, inst.game_dir)
+                     and (inst.loader == 'vanilla' or resolve_launch_version(inst) != inst.version_id))
     except Exception:
         installed = False
 
@@ -238,6 +260,13 @@ def install_instance(name: str) -> Dict[str, Any]:
 
 
 def _install(ctx: TaskContext, inst) -> Dict[str, Any]:
+    with preparation(inst):
+        Path(inst.game_dir).mkdir(parents=True, exist_ok=True)
+        incomplete_marker(inst).touch()
+        return _install_files(ctx, inst)
+
+
+def _install_files(ctx: TaskContext, inst) -> Dict[str, Any]:
     mgr = get_manager()
     settings = load_settings()
     java_path = str(settings.get("java_path") or "")
@@ -318,6 +347,8 @@ def _install(ctx: TaskContext, inst) -> Dict[str, Any]:
         ctx.check_cancelled(f"after {inst.loader} install")
 
     ctx.mark_stage("finalizing")
+    from sidecar.services.repair import check_files
+    check_files(ctx, inst)
     ctx.log(f"'{inst.name}' is ready to play")
     return {"instance": serialize(inst)}
 
@@ -334,19 +365,22 @@ def resolve_launch_version(inst) -> str:
     if inst.loader in ("fabric", "forge", "quilt", "neoforge"):
         keyword = inst.loader.lower()
         loader_version = (getattr(inst, "loader_version", "") or "").strip()
-        if keyword == "fabric" and loader_version:
-            # Pinned loader build: prefer the exact profile over keyword matching,
-            # otherwise two fabric profiles for the same MC version race on sort order.
-            exact = versions_dir / f"fabric-loader-{loader_version}-{inst.version_id}"
-            if exact.is_dir():
-                return exact.name
-        matches = [
-            d.name
-            for d in sorted(versions_dir.iterdir(), reverse=True)
-            if d.is_dir() and keyword in d.name.lower() and inst.version_id in d.name
-        ]
-        if matches:
-            return matches[0]
+        # NeoForge profiles can omit Minecraft's version from the folder name.
+        # Prefer the pinned build and always check its parent before launching.
+        for d in sorted(versions_dir.iterdir(), reverse=True):
+            if keyword not in d.name.lower() or (keyword == 'forge' and 'neoforge' in d.name.lower()):
+                continue
+            if keyword == 'fabric' and loader_version and d.name != f'fabric-loader-{loader_version}-{inst.version_id}':
+                continue
+            try:
+                profile = json.loads((d / f'{d.name}.json').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(profile, dict) or not profile.get('mainClass'):
+                continue
+            parent = profile.get('inheritsFrom')
+            if parent == inst.version_id or (not parent and inst.version_id in d.name):
+                return d.name
 
     return inst.version_id
 
@@ -408,7 +442,16 @@ def launch_instance(
     return {"instance": serialize(inst), "task_id": task_id, "username": resolved_user}
 
 
-def _launch(
+def _launch(ctx: TaskContext, inst, *args, **kwargs) -> Dict[str, Any]:
+    from sidecar.services.repair import check_files
+
+    with preparation(inst):
+        ctx.progress(0, 4, 'Kiểm tra và khôi phục file Minecraft...')
+        check_files(ctx, inst)
+        return _run_game(ctx, inst, *args, **kwargs)
+
+
+def _run_game(
     ctx: TaskContext,
     inst,
     username: str,
@@ -484,6 +527,7 @@ def _launch(
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
 
     ctx.progress(2, 4, "Starting game process")
+    ctx.check_cancelled()
     proc = subprocess.Popen(cmd, **kwargs)
     with _proc_lock:
         _processes[inst.name] = proc

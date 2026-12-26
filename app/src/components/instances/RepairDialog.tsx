@@ -177,14 +177,15 @@ ${analysis.full_log || analysis.raw_snippet}
                   <div>
                     <h4 className="font-semibold text-white">Kiểm tra tính toàn vẹn với mã băm SHA-1</h4>
                     <p className="mt-1 text-muted leading-relaxed">
-                      Hệ thống sẽ đối chiếu mã SHA-1 của file <code>client.jar</code>, các thư viện
-                      trong <code>libraries/</code> và file cấu hình tài nguyên (Asset Index).
+                      Kiểm tra file game, thư viện và từng tài nguyên theo danh sách của Minecraft.
+                      Chỉ tải lại file thiếu hoặc bị hỏng.
                     </p>
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-accent/20 bg-accent/5 p-3 text-[11px] text-accent/90">
-                  ⚡ <strong>Tối ưu hóa thông minh:</strong> Chỉ hash file index và libraries quan trọng, không quét hàng nghìn file texture/âm thanh nếu không cần thiết. Quá trình chỉ mất vài giây và chỉ tải lại đúng các file bị hỏng!
+                  Khi nhấn Play, PhantomX tự kiểm tra nhanh. Kiểm tra SHA-1 toàn bộ có thể mất vài phút,
+                  nhưng phát hiện được cả file hỏng có cùng kích thước.
                 </div>
               </div>
 

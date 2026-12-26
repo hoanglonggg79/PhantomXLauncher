@@ -3,20 +3,21 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import platform
 import re
 import shutil
+import tempfile
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from loguru import logger
 import requests
 
-from sidecar.services.instances import get_instance, InstanceError
-from sidecar.services.tasks import TaskContext
+from minecraft_launcher_lib.install import get_natives, parse_rule_list
+from sidecar.services.instances import get_instance, preparation, resolve_launch_version, incomplete_marker
+from sidecar.services.tasks import TaskCancelled, TaskContext
 from sidecar.utils import file_ops, path_resolver
 
 MOJANG_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
@@ -40,22 +41,125 @@ def sha1_file(path: Path) -> str:
     return h.hexdigest()
 
 
-# ── SHA-1 Integrity Verification ─────────────────────────────────────────────
+def _child(root: Path, name: str) -> Path:
+    path = root / name
+    if not path.resolve().is_relative_to(root.resolve()) or path == root:
+        raise RuntimeError(f'Đường dẫn file Minecraft không hợp lệ: {name}')
+    return path
+
+
+def _healthy(path: Path, meta: dict, deep: bool) -> bool:
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return False
+    expected = meta.get('size')
+    if (expected is None and not size) or (expected is not None and size != expected):
+        return False
+    return not deep or not meta.get('sha1') or sha1_file(path) == meta['sha1']
+
+
+def _restore(ctx: TaskContext, path: Path, meta: dict) -> None:
+    """Keep the previous file until the complete replacement passes verification."""
+    if not meta.get('url'):
+        raise RuntimeError(f"Thiếu URL tải {path.name}")
+    url = meta['url']
+    if _ASSET_MIRROR and url.startswith('https://libraries.minecraft.net/'):
+        url = url.replace('https://libraries.minecraft.net/', f'{_ASSET_MIRROR}/maven/', 1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(3):
+        ctx.check_cancelled()
+        tmp = None
+        try:
+            with requests.get(url, timeout=20, stream=True) as r:
+                if r.status_code != 200:
+                    raise OSError(f'HTTP {r.status_code}')
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+                    tmp = Path(f.name)
+                    for chunk in r.iter_content(chunk_size=65536):
+                        ctx.check_cancelled()
+                        f.write(chunk)
+            if not _healthy(tmp, meta, True):
+                raise OSError('Sai kích thước hoặc SHA-1')
+            ctx.check_cancelled()
+            tmp.replace(path)
+            return
+        except (OSError, requests.RequestException) as exc:
+            if attempt == 2:
+                raise RuntimeError(f"Không thể khôi phục {path.name}: {exc}") from exc
+            time.sleep(0.5)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+
+
+def _metadata(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _version(ctx, path, version, deep):
+    def valid(data):
+        return (data.get('id') == version and isinstance(data.get('downloads'), dict)
+                and isinstance(data['downloads'].get('client'), dict) and data['downloads']['client'].get('url')
+                and isinstance(data.get('libraries'), list)
+                and ('assets' not in data or data.get('assetIndex')))
+
+    data = _metadata(path)
+    if not deep and valid(data):
+        return data, 0
+    try:
+        with requests.get(MOJANG_MANIFEST, timeout=10) as r:
+            r.raise_for_status()
+            info = next(v for v in r.json()['versions'] if v['id'] == version)
+    except (requests.RequestException, ValueError, KeyError, StopIteration) as exc:
+        if not valid(data):
+            raise RuntimeError(f'Không thể lấy thông tin Minecraft {version} từ Mojang.') from exc
+        ctx.log('Không lấy được manifest Mojang, dùng thông tin phiên bản cục bộ.', level='warning')
+        return data, 0
+    if valid(data) and _healthy(path, info, True):
+        return data, 0
+    _restore(ctx, path, info)
+    data = _metadata(path)
+    if not valid(data):
+        raise RuntimeError(f'File {path.name} không hợp lệ.')
+    return data, 1
 
 
 def verify_and_repair(ctx: TaskContext, instance_name: str) -> Dict[str, Any]:
-    """
-    Two-phase smart repair:
-    1. Scan version JSON, client JAR, libraries, and asset index.
-    2. Download ONLY missing or corrupted files with ThreadPoolExecutor.
-    """
-    start_time = time.time()
     inst = get_instance(instance_name)
+    with preparation(inst):
+        return check_files(ctx, inst, deep=True)
+
+
+def check_files(ctx: TaskContext, inst, *, deep: bool = False) -> Dict[str, Any]:
+    marker = incomplete_marker(inst)
+    try:
+        result = _check_files(ctx, inst, deep=deep)
+        ctx.check_cancelled()
+    except TaskCancelled:
+        raise
+    except Exception:
+        marker.touch()
+        raise
+    marker.unlink(missing_ok=True)
+    ctx.log(f"Kiểm tra hoàn tất trong {result['elapsed']}s. Đã khôi phục {result['restored']} file.")
+    return result
+
+
+def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
+    """Play uses local metadata and sizes. Explicit Repair also checks SHA-1."""
+    start_time = time.monotonic()
     game_dir = Path(inst.game_dir)
     mc_ver = inst.version_id
 
     ctx.log(f"🔍 Bắt đầu kiểm tra toàn vẹn cho '{inst.name}' (phiên bản: {mc_ver})")
-    ctx.progress(1, 6, "Đang tải manifest phiên bản...")
+    ctx.mark_stage('Kiểm tra file Minecraft')
+    if deep:
+        ctx.progress(1, 4, 'Kiểm tra phiên bản Minecraft...')
 
     summary = {
         "instance": inst.name,
@@ -70,263 +174,99 @@ def verify_and_repair(ctx: TaskContext, instance_name: str) -> Dict[str, Any]:
         "elapsed": 0.0,
     }
 
-    download_queue: List[Tuple[str, Path, str]] = []  # (url, dest, sha1)
+    if not mc_ver or Path(mc_ver).name != mc_ver or mc_ver == '..':
+        raise RuntimeError('Mã phiên bản Minecraft không hợp lệ.')
+    ver_dir = _child(game_dir / 'versions', mc_ver)
+    data, summary['restored_json'] = _version(ctx, ver_dir / f'{mc_ver}.json', mc_ver, deep)
+    launch_id = resolve_launch_version(inst)
+    if inst.loader != 'vanilla' and launch_id == mc_ver:
+        raise RuntimeError(f'Thiếu cấu hình {inst.loader}. Chọn Tiếp tục cài đặt trên thẻ instance.')
 
-    # ── Step 1: Version JSON & Client JAR ─────────────────────────────────────
-    ctx.check_cancelled()
-    ctx.progress(2, 6, "Kiểm tra file phiên bản & client JAR...")
-    ver_dir = game_dir / "versions" / mc_ver
-    ver_dir.mkdir(parents=True, exist_ok=True)
-    json_path = ver_dir / f"{mc_ver}.json"
-    jar_path = ver_dir / f"{mc_ver}.jar"
+    pending = {}
+    natives = []
 
-    ver_info = None
-    try:
-        r = requests.get(MOJANG_MANIFEST, timeout=10)
-        if r.status_code == 200:
-            manifest = r.json()
-            ver_info = next((v for v in manifest.get("versions", []) if v["id"] == mc_ver), None)
-    except Exception as e:
-        ctx.log(f"⚠️ Không thể kết nối Mojang manifest: {e}", level="warning")
+    def scan(path, meta, kind):
+        ctx.check_cancelled()
+        summary[f'scanned_{kind}'] += 1
+        if not _healthy(path, meta, deep):
+            pending[path] = (meta, kind)
 
-    ver_data = {}
-    if not json_path.exists() and ver_info:
-        ctx.log(f"⚠️ Thiếu {mc_ver}.json → thêm vào hàng đợi tải xuống")
-        download_queue.append((ver_info["url"], json_path, ""))
-        summary["scanned_jar"] += 1
-        summary["restored_jar"] += 1
-    elif json_path.exists():
-        try:
-            ver_data = json.loads(json_path.read_text(encoding="utf-8"))
-            summary["scanned_jar"] += 1
-        except Exception:
-            pass
+    scan(ver_dir / f'{mc_ver}.jar', data['downloads']['client'], 'jar')
+    lib_dir = game_dir / 'libraries'
+    for lib in data['libraries']:
+        if 'rules' in lib and not parse_rule_list(lib['rules'], {}):
+            continue
+        downloads = lib.get('downloads', {})
+        artifact = downloads.get('artifact')
+        if artifact and artifact.get('path'):
+            scan(_child(lib_dir, artifact['path']), artifact, 'libs')
+        native = get_natives(lib) if 'natives' in lib else ''
+        if native:
+            meta = downloads['classifiers'][native]
+            archive = _child(lib_dir, meta['path'])
+            scan(archive, meta, 'libs')
+            natives.append((archive, tuple(lib.get('extract', {}).get('exclude', []))))
 
-    # Check client jar
-    client_dl = ver_data.get("downloads", {}).get("client", {})
-    expected_jar_sha1 = client_dl.get("sha1", "")
-    jar_url = client_dl.get("url", "")
-
-    if not jar_path.exists():
-        if jar_url:
-            ctx.log(f"⚠️ Thiếu {mc_ver}.jar → thêm vào hàng đợi tải")
-            download_queue.append((jar_url, jar_path, expected_jar_sha1))
-            summary["restored_jar"] += 1
-    elif expected_jar_sha1:
-        actual_sha1 = sha1_file(jar_path)
-        if actual_sha1 != expected_jar_sha1:
-            ctx.log(f"⚠️ File {mc_ver}.jar bị hỏng (SHA-1 không khớp) → tải lại")
-            jar_path.unlink(missing_ok=True)
-            download_queue.append((jar_url, jar_path, expected_jar_sha1))
-            summary["restored_jar"] += 1
-        else:
-            ctx.log(f"✅ Client JAR ({mc_ver}.jar) hợp lệ")
-
-    # ── Step 2: Libraries (.jar) ──────────────────────────────────────────────
-    ctx.check_cancelled()
-    ctx.progress(3, 6, "Kiểm tra thư viện (libraries)...")
-    raw_libs = ver_data.get("libraries", [])
-    lib_dir = game_dir / "libraries"
-    lib_tasks: List[Tuple[str, Path, str]] = []
-
-    for lib in raw_libs:
-        artifact = lib.get("downloads", {}).get("artifact", {})
-        path_str = artifact.get("path", "")
-        url = artifact.get("url", "")
-        sha1 = artifact.get("sha1", "")
-        if path_str and url:
-            dest = lib_dir / Path(path_str)
-            lib_tasks.append((url, dest, sha1))
-
-    summary["scanned_libs"] = len(lib_tasks)
-
-    # Parallel library SHA-1 scan with ThreadPoolExecutor
-    def _check_lib(item: Tuple[str, Path, str]) -> Optional[Tuple[str, Path, str]]:
-        url, dest, expected = item
-        if not dest.exists():
-            return item
-        if expected:
-            actual = sha1_file(dest)
-            if actual != expected:
-                dest.unlink(missing_ok=True)
-                return item
-        return None
-
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [executor.submit(_check_lib, item) for item in lib_tasks]
-        for f in as_completed(futures):
-            ctx.check_cancelled()
-            res = f.result()
-            if res:
-                download_queue.append(res)
-                summary["restored_libs"] += 1
-
-    ctx.log(f"✅ Đã quét {len(lib_tasks)} thư viện, phát hiện {summary['restored_libs']} thư viện cần tải lại")
-
-    # ── Step 3: Assets Index & Objects Scope ──────────────────────────────────
-    ctx.check_cancelled()
-    ctx.progress(4, 6, "Kiểm tra tài nguyên (Assets Index)...")
-    asset_index_info = ver_data.get("assetIndex", {})
-    asset_index_id = asset_index_info.get("id", mc_ver)
-    asset_index_url = asset_index_info.get("url", "")
-    asset_index_sha1 = asset_index_info.get("sha1", "")
-
-    indexes_dir = game_dir / "assets" / "indexes"
-    indexes_dir.mkdir(parents=True, exist_ok=True)
-    index_file = indexes_dir / f"{asset_index_id}.json"
-
-    objects_dir = game_dir / "assets" / "objects"
-    objects_dir.mkdir(parents=True, exist_ok=True)
-
-    # Verify the index JSON itself. Asset OBJECTS are enumerated later (Step 4b),
-    # once the index is guaranteed readable on disk: a freshly downloaded index
-    # references object files that may never have been downloaded — installs
-    # used to skip failed object downloads silently, which crashed the game at
-    # launch with NoSuchFileException (e.g. panorama_5.png on 1.21.4).
-    index_ready = False
-    if not index_file.exists():
-        if asset_index_url:
-            ctx.log(f"⚠️ Thiếu asset index ({asset_index_id}.json) → thêm vào hàng đợi tải")
-            download_queue.append((asset_index_url, index_file, asset_index_sha1))
-            summary["restored_assets"] += 1
-    elif asset_index_sha1 and sha1_file(index_file) != asset_index_sha1:
-        ctx.log(f"⚠️ Asset index ({asset_index_id}.json) lỗi SHA-1 → tải lại")
-        index_file.unlink(missing_ok=True)
-        if asset_index_url:
-            download_queue.append((asset_index_url, index_file, asset_index_sha1))
-            summary["restored_assets"] += 1
-    else:
-        index_ready = True
-        ctx.log(f"✅ Asset index ({asset_index_id}.json) toàn vẹn")
-
-    def _scan_asset_objects() -> Tuple[int, List[Tuple[str, Path, str]]]:
-        """(total_objects, download_tasks) — one task per object missing on disk
-        or whose size differs from the index. Existence + size only: hashing
-        every object would turn the scan from seconds into minutes."""
-        try:
-            objects = json.loads(index_file.read_text(encoding="utf-8")).get("objects", {})
-        except (OSError, ValueError) as exc:
-            ctx.log(f"⚠️ Không đọc được asset index ({index_file.name}): {exc}", level="warning")
-            return 0, []
-        tasks: List[Tuple[str, Path, str]] = []
-        for meta in objects.values():
-            h = meta.get("hash", "")
-            if not h:
+    if deep:
+        ctx.progress(2, 4, 'Kiểm tra tài nguyên...')
+    index = data.get('assetIndex')
+    if index:
+        index_file = _child(game_dir / 'assets' / 'indexes', f"{index['id']}.json")
+        objects = _metadata(index_file).get('objects')
+        if not isinstance(objects, dict) or not _healthy(index_file, index, True):
+            _restore(ctx, index_file, index)
+            summary['restored_assets'] += 1
+            objects = _metadata(index_file).get('objects')
+        if not isinstance(objects, dict) or not objects:
+            raise RuntimeError(f'Danh sách tài nguyên {index_file.name} không hợp lệ.')
+        seen = set()
+        for position, obj in enumerate(objects.values(), 1):
+            if deep and position % 250 == 0:
+                ctx.progress(2, 4, f'Kiểm tra tài nguyên ({position}/{len(objects)})')
+            h = obj['hash']
+            if not re.fullmatch('[a-f0-9]{40}', h):
+                raise RuntimeError(f'Mã tài nguyên không hợp lệ trong {index_file.name}.')
+            if h in seen:
                 continue
-            dest = objects_dir / h[:2] / h
-            expected_size = meta.get("size", 0)
+            seen.add(h)
+            path = game_dir / 'assets' / 'objects' / h[:2] / h
+            scan(path, {'size': obj.get('size'), 'sha1': h, 'url': f'{ASSETS_BASE}/{h[:2]}/{h}'}, 'assets')
+    log_config = data.get('logging', {}).get('client', {}).get('file')
+    if log_config:
+        scan(_child(game_dir / 'assets' / 'log_configs', log_config['id']), log_config, 'assets')
+
+    if pending:
+        ctx.log(f'Cần khôi phục {len(pending)} file Minecraft.')
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+            futures = {pool.submit(_restore, ctx, path, meta): kind for path, (meta, kind) in pending.items()}
             try:
-                healthy = dest.exists() and (
-                    not expected_size or dest.stat().st_size == expected_size
-                )
-            except OSError:
-                healthy = False
-            if not healthy:
-                tasks.append((f"{ASSETS_BASE}/{h[:2]}/{h}", dest, h))
-        return len(objects), tasks
+                for count, future in enumerate(as_completed(futures), 1):
+                    ctx.check_cancelled()
+                    future.result()
+                    summary[f'restored_{futures[future]}'] += 1
+                    if deep and (count % 25 == 0 or count == len(pending)):
+                        ctx.progress(3, 4, f'Khôi phục file ({count}/{len(pending)})')
+            finally:
+                for future in futures:
+                    future.cancel()
 
-    # ── Step 4: Parallel Downloads ────────────────────────────────────────────
-    ctx.check_cancelled()
+    native_dir = game_dir / 'versions' / launch_id / 'natives'
+    for archive, excluded in natives:
+        ctx.check_cancelled()
+        with zipfile.ZipFile(archive) as zf:
+            for entry in zf.infolist():
+                if entry.is_dir() or entry.filename.startswith(excluded):
+                    continue
+                if not entry.filename.lower().endswith(('.dll', '.so', '.dylib', '.jnilib')):
+                    continue
+                if deep or archive in pending or not _healthy(native_dir / entry.filename, {'size': entry.file_size}, False):
+                    zf.extract(entry, native_dir)
+                    summary['rebuilt_natives'] = True
 
-    def _download_file(item: Tuple[str, Path, str]) -> bool:
-        url, dest, expected_hash = item
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        for attempt in range(3):
-            try:
-                r = requests.get(url, timeout=20, stream=True)
-                if r.status_code == 200:
-                    tmp = dest.with_suffix(".tmp_dl")
-                    with open(tmp, "wb") as f:
-                        for chunk in r.iter_content(chunk_size=32768):
-                            if chunk:
-                                f.write(chunk)
-                    if expected_hash:
-                        if sha1_file(tmp) != expected_hash:
-                            tmp.unlink(missing_ok=True)
-                            continue
-                    tmp.replace(dest)
-                    return True
-            except Exception:
-                time.sleep(0.5)
-        return False
-
-    def _run_downloads(tasks: List[Tuple[str, Path, str]]) -> int:
-        """Download `tasks` in parallel; returns how many files were restored."""
-        if not tasks:
-            return 0
-        total = len(tasks)
-        ctx.log(f"📥 Bắt đầu tải {total} file cần sửa chữa...")
-        completed = 0
-        restored = 0
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            future_to_item = {executor.submit(_download_file, item): item for item in tasks}
-            for future in as_completed(future_to_item):
-                ctx.check_cancelled()
-                completed += 1
-                ctx.progress(completed, total, f"Đang tải file ({completed}/{total})...")
-                item = future_to_item[future]
-                if future.result():
-                    restored += 1
-                    ctx.log(f"  + Tải thành công: {item[1].name}")
-                else:
-                    ctx.log(f"  - Thất bại khi tải: {item[1].name}", level="warning")
-        return restored
-
-    _run_downloads(download_queue)
-
-    # ── Step 4b: Scan & restore asset objects ─────────────────────────────────
-    # Runs after the downloads above because the index JSON itself may have just
-    # been (re)downloaded; only now can we enumerate what it references.
-    ctx.check_cancelled()
-    ctx.progress(4, 6, "Kiểm tra file tài nguyên (asset objects)...")
-    if not index_ready and index_file.exists():
-        index_ready = True
-
-    if index_ready:
-        total_objects, object_tasks = _scan_asset_objects()
-        summary["scanned_assets"] = total_objects
-        if object_tasks:
-            ctx.log(
-                f"⚠️ Phát hiện {len(object_tasks)}/{total_objects} file asset thiếu/lỗi kích thước → tải lại"
-            )
-            summary["restored_assets"] += _run_downloads(object_tasks)
-        elif total_objects:
-            ctx.log(f"✅ Toàn vẹn {total_objects} file asset objects")
-    else:
-        ctx.log("⚠️ Bỏ qua kiểm tra asset objects (không tìm thấy asset index)", level="warning")
-
-    # ── Step 5: Rebuild Natives ───────────────────────────────────────────────
-    ctx.check_cancelled()
-    ctx.progress(5, 6, "Kiểm tra và giải nén native libraries...")
-    try:
-        natives_dir = game_dir / "versions" / mc_ver / f"{mc_ver}-natives"
-        natives_dir.mkdir(parents=True, exist_ok=True)
-        rebuilt = False
-        for lib in ver_data.get("libraries", []):
-            natives = lib.get("natives", {})
-            os_key = "windows" if platform.system() == "Windows" else ("osx" if platform.system() == "Darwin" else "linux")
-            classifier = natives.get(os_key)
-            if classifier:
-                dl = lib.get("downloads", {}).get("classifiers", {}).get(classifier, {})
-                rel_path = dl.get("path")
-                if rel_path:
-                    jar = lib_dir / Path(rel_path)
-                    if jar.exists():
-                        try:
-                            with zipfile.ZipFile(jar, "r") as zf:
-                                for member in zf.namelist():
-                                    if member.endswith((".dll", ".so", ".dylib")) and not member.startswith("META-INF"):
-                                        zf.extract(member, natives_dir)
-                                        rebuilt = True
-                        except Exception:
-                            pass
-        summary["rebuilt_natives"] = rebuilt
-    except Exception as e:
-        ctx.log(f"⚠️ Lỗi giải nén natives: {e}", level="warning")
-
-    summary["elapsed"] = round(time.time() - start_time, 2)
-    ctx.progress(6, 6, "Hoàn tất kiểm tra!")
-    ctx.log(f"🎉 Sửa chữa hoàn tất trong {summary['elapsed']}s! Tất cả file cốt lõi đã sẵn sàng.")
+    summary['restored'] = sum(v for k, v in summary.items() if k.startswith('restored_'))
+    summary['elapsed'] = round(time.monotonic() - start_time, 2)
+    if deep:
+        ctx.progress(4, 4, 'Hoàn tất kiểm tra!')
     return summary
 
 

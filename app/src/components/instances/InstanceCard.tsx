@@ -38,6 +38,7 @@ const LOADER_TONE: Record<string, 'neon' | 'muted'> = {
 
 export function InstanceCard({ instance, index }: { instance: Instance; index: number }) {
   const launchInstance = useAppStore((s) => s.launchInstance)
+  const resumeInstall = useAppStore((s) => s.repairInstance)
   const stopInstance = useAppStore((s) => s.stopInstance)
   const openRepairDialog = useAppStore((s) => s.openRepairDialog)
   const openFolder = useAppStore((s) => s.openInstanceFolder)
@@ -171,7 +172,7 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
               {instance.mod_count} mods
             </Badge>
           )}
-          {!instance.installed && <Badge variant="warn">Chưa được Cài Đặt</Badge>}
+          {!instance.installed && <Badge variant="warn">Cài đặt chưa hoàn tất</Badge>}
         </div>
 
         <div className="mt-auto flex items-center gap-2 pt-1">
@@ -191,10 +192,10 @@ export function InstanceCard({ instance, index }: { instance: Instance; index: n
               size="sm"
               className="flex-1"
               disabled={busy}
-              onClick={() => void launchInstance(instance.name)}
+              onClick={() => void (instance.installed ? launchInstance : resumeInstall)(instance.name)}
             >
               <Play className="size-3.5" />
-              {busy ? 'Working…' : 'Play'}
+              {busy ? 'Đang xử lý…' : instance.installed ? 'Play' : 'Tiếp tục cài đặt'}
             </Button>
           )}
 

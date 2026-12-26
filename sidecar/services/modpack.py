@@ -44,7 +44,7 @@ CURSEFORGE_WORKER_URL = "https://curseforge-proxy.hoanglonggg79.workers.dev"
 CURSEFORGE_CLIENT_TOKEN = os.environ.get(
     "PHANTOMX_CF_CLIENT_TOKEN", "ptx_548e813da32dc70a8f03f5a5"
 )
-USER_AGENT = "PhantomXLauncher/1.2.2 (hoanglonggg79/PhantomXLauncher)"
+USER_AGENT = "PhantomXLauncher/1.2.3 (hoanglonggg79/PhantomXLauncher)"
 
 
 def _cf_api_key() -> str:
@@ -618,6 +618,14 @@ def install_modpack_task(
         # 7. Clean temp pack folder before atomic commit
         safe_rmtree(temp_pack)
 
+        # Verify after overrides, before publishing the staged instance.
+        from sidecar.services.repair import check_files
+        inst = core.Instance(
+            name=clean_name, version_id=mc_version, loader=loader,
+            loader_version=loader_ver, game_dir=str(staging_dir),
+        )
+        check_files(ctx, inst)
+
         # 8. Atomic commit to final directory (RULE 3)
         ctx.log("🚀 Đang hoàn tất cấu hình instance...")
         if final_dir.exists():
@@ -626,13 +634,7 @@ def install_modpack_task(
         committed = True
 
         # 9. Save instance.json
-        inst = core.Instance(
-            name=clean_name,
-            version_id=mc_version,
-            loader=loader,
-            loader_version=loader_ver,
-            game_dir=str(final_dir),
-        )
+        inst.game_dir = str(final_dir)
         save_instance(inst)
 
         ctx.log(f"🎉 Instance '{clean_name}' đã được cài đặt thành công và sẵn sàng khởi chạy!")

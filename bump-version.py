@@ -118,7 +118,7 @@ def update_package_lock(path: Path, new_ver: str) -> bool:
     )
     count += n
 
-    if count == 0:
+    if count != 2:
         print(f"  ⚠️  Không tìm thấy version gốc trong: {path.relative_to(ROOT_DIR)}")
         return False
 
@@ -235,6 +235,13 @@ def bump(new_ver: str):
         "Cargo.toml"
     ))
 
+    changes.append(update_file(
+        ROOT_DIR / "app" / "src-tauri" / "Cargo.lock",
+        r'(\[\[package\]\]\s+name = "app"\s+version = )"[^"]+"',
+        rf'\g<1>"{new_ver}"',
+        "Cargo.lock (app)"
+    ))
+
     # 4. Rust Shell: app/src-tauri/tauri.conf.json
     changes.append(update_file(
         ROOT_DIR / "app" / "src-tauri" / "tauri.conf.json",
@@ -300,7 +307,6 @@ def bump(new_ver: str):
         sweep_count = sweep_old_version(old_ver, new_ver)
         if sweep_count == 0:
             print("  ✅ Không còn sót chỗ nào.")
-    changes.append(sweep_count > 0)
 
     # 12. Verify: bắt buộc phải sạch, nếu không liệt kê ra để sửa tay
     leftovers = verify_no_leftovers(old_ver, new_ver) if old_ver not in ("Unknown", new_ver) else []
@@ -313,6 +319,8 @@ def bump(new_ver: str):
         print(f"\n✅ Verify: sạch — không còn tham chiếu {old_ver} nào trong phạm vi quét.")
 
     successful = sum(1 for c in changes if c)
+    if leftovers or not all(changes):
+        sys.exit("Không thể đồng bộ phiên bản. Kiểm tra các mục lỗi phía trên.")
     print(f"\n🎉 Hoàn thành! Đã cập nhật thành công {successful}/{len(changes)} mục sang phiên bản {new_ver}.\n")
 
 def main():

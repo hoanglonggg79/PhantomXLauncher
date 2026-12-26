@@ -114,7 +114,7 @@ if platform.system() == "Windows":
 
 
 APP_NAME    = "PhantomX"
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.2.3"
 APP_AUTHOR  = "PhantomXTeam"
 KEYRING_SVC = "PhantomXLauncher"
 WATERMARK   = "Phát triển bởi HoangLong ❤️ 🇻🇳"
@@ -1055,7 +1055,9 @@ class MinecraftManager:
         ver_dir = Path(game_dir) / "versions" / version_id
         jar = ver_dir / f"{version_id}.jar"
         json_f = ver_dir / f"{version_id}.json"
-        ok = jar.exists() and json_f.exists()
+        ok = (not (Path(game_dir) / '.phantomx-incomplete').exists()
+              and jar.is_file() and jar.stat().st_size > 0
+              and json_f.is_file() and json_f.stat().st_size > 0)
         logger.debug(f"is_version_installed({version_id}): {ok}")
         return ok
 
