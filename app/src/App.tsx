@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type CSSProperties } from 'react'
 import { Loader2 } from 'lucide-react'
 
 import { ConnectionGate } from '@/components/ConnectionGate'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TaskConsole } from '@/components/console/TaskConsole'
 import { ReportBugDialog } from '@/components/feedback/ReportBugDialog'
 import { CreateInstanceDialog } from '@/components/instances/CreateInstanceDialog'
@@ -59,16 +60,22 @@ function Workspace() {
       <Sidebar />
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <Header actions={screen === 'instances' && hasInstances ? <CreateInstanceDialog /> : null} />
-        <Suspense fallback={<Loader2 className="m-auto size-6 animate-spin" role="status" aria-label="Đang tải" />}>
-          {screen === 'instances' && <InstanceGrid />}
-          {screen === 'marketplace' && <MarketplaceView />}
-          {screen === 'settings' && <SettingsPanel />}
-          {screen === 'about' && <AboutPanel />}
-        </Suspense>
+        <ErrorBoundary key={screen} title="Không tải được trang này">
+          <Suspense fallback={<Loader2 className="m-auto size-6 animate-spin" role="status" aria-label="Đang tải" />}>
+            {screen === 'instances' && <InstanceGrid />}
+            {screen === 'marketplace' && <MarketplaceView />}
+            {screen === 'settings' && <SettingsPanel />}
+            {screen === 'about' && <AboutPanel />}
+          </Suspense>
+        </ErrorBoundary>
         <TaskConsole />
       </main>
       <ReportBugDialog />
-      {repairOpen && <Suspense fallback={null}><RepairDialog /></Suspense>}
+      {repairOpen && (
+        <ErrorBoundary key="repair" title="Không tải được cửa sổ sửa lỗi">
+          <Suspense fallback={null}><RepairDialog /></Suspense>
+        </ErrorBoundary>
+      )}
       <UpdateDialog />
     </>
   )

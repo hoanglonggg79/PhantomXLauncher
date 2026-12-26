@@ -48,6 +48,17 @@ export async function closeLauncher(): Promise<void> {
 
 export async function openExternalUrl(url: string): Promise<void> {
   if (!url) return
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    console.error('openExternalUrl received an invalid URL')
+    return
+  }
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password) {
+    console.error(`openExternalUrl blocked non-http(s) URL: ${parsed.protocol}`)
+    return
+  }
   try {
     const { openUrl } = await import('@tauri-apps/plugin-opener')
     await openUrl(url)

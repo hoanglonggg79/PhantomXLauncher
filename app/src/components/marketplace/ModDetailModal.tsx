@@ -30,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { MarketplaceGalleryImage } from '@/lib/types'
 import { cn, plainText } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
+import fallbackIcon from '@/assets/app-icon.png'
 
 export function ModDetailModal() {
   const open = useAppStore((s) => s.marketplaceDetailOpen)
@@ -139,11 +140,15 @@ export function ModDetailModal() {
                 <div className="flex items-start gap-4">
                   <div className="group relative size-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
                     <img
-                      src={showRawIcon && project.raw_icon_url ? project.raw_icon_url : project.icon_url || '/icon.png'}
+                      src={showRawIcon && project.raw_icon_url ? project.raw_icon_url : project.icon_url || fallbackIcon}
                       alt={plainText(project.title)}
                       className="size-full rounded-lg object-contain"
                       onError={(e) => {
-                        ;(e.target as HTMLImageElement).src = '/icon.png'
+                        const img = e.target as HTMLImageElement
+                        if (!img.dataset.fallback) {
+                          img.dataset.fallback = '1'
+                          img.src = fallbackIcon
+                        }
                       }}
                     />
                     {project.raw_icon_url && project.raw_icon_url !== project.icon_url && (

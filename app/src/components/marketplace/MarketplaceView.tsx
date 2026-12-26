@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { MarketplaceSource } from '@/lib/types'
 import { cn, plainText } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
+import fallbackIcon from '@/assets/app-icon.png'
 
 import { ModDetailModal } from './ModDetailModal'
 import { ModpackView } from './ModpackView'
@@ -284,11 +285,15 @@ export function MarketplaceView() {
                       <div className="flex items-start gap-3">
                         <div className="size-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
                           <img
-                            src={mod.icon_url || '/icon.png'}
+                            src={mod.icon_url || fallbackIcon}
                             alt={plainText(mod.title)}
                             className="size-full rounded-lg object-contain transition-transform group-hover:scale-105"
                             onError={(e) => {
-                              ; (e.target as HTMLImageElement).src = '/icon.png'
+                              const img = e.target as HTMLImageElement
+                              if (!img.dataset.fallback) {
+                                img.dataset.fallback = '1'
+                                img.src = fallbackIcon
+                              }
                             }}
                           />
                         </div>
