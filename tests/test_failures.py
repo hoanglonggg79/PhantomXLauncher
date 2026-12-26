@@ -65,11 +65,13 @@ class FailureTests(unittest.TestCase):
                 diagnostics.submit_bug_report('test', 'sample description', include_log=False)
 
     def test_java_cancel_does_not_retry_other_sources(self):
-        with (patch.object(java, 'start_task', side_effect=lambda fn, **kw: fn(self.ctx)),
-              patch.object(java, 'get_runtimes_dir', return_value=self.root),
-              patch.object(java, '_fetch_adoptium_asset', return_value={'filename': 'jre.zip', 'size_bytes': 10}),
-              patch.object(java, '_download_sources', return_value=[('a', 'url1'), ('b', 'url2')]),
-              patch.object(java, '_download_to_file', side_effect=TaskCancelled) as download):
+        from sidecar.services.java.models import DownloadSource
+
+        sources = [DownloadSource('a', 'url1'), DownloadSource('b', 'url2')]
+        with (patch.object(java.installer, 'start_task', side_effect=lambda fn, **kw: fn(self.ctx)),
+              patch.object(java.installer, 'get_runtimes_dir', return_value=self.root),
+              patch.object(java.installer, 'download_sources', return_value=sources),
+              patch.object(java.installer, 'download_archive', side_effect=TaskCancelled) as download):
             with self.assertRaises(TaskCancelled):
                 java.download_java(21)
         download.assert_called_once()

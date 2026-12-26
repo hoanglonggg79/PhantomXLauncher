@@ -1,4 +1,8 @@
 1.3.0
++ Split Java management into runtime discovery, version probing, selection and a staged installation pipeline
++ Avoided duplicate Java probes during scans and checked configured and managed runtimes before selecting them
++ Verified Java archive sizes, available SHA-256 checksums and runtime versions before replacing existing installations
++ Added Java installation rollback, blocked duplicate installs of the same version and enabled Microsoft fallback when Adoptium metadata is unavailable
 + Split instance management into a service package with a shared registry for game processes and busy folders
 + Protected clone and rename destinations, rechecked queued installs and launches, and fixed process cleanup after monitoring errors
 + Split the app store into Zustand slices and moved task streams, polling and launcher window handling into a shared runtime
