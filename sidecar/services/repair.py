@@ -57,6 +57,8 @@ def _healthy(path: Path, meta: dict, deep: bool) -> bool:
         return False
     if deep and meta.get('sha1'):
         return sha1_file(path) == meta['sha1'].lower()
+    if deep and meta.get('checksums'):
+        return sha1_file(path) in meta['checksums']
     if deep and meta.get('loader_jar'):
         # Some loader repositories publish no checksum. At least reject HTML,
         # truncated archives and damaged ZIP members before replacing the JAR.
@@ -82,9 +84,12 @@ def _loader_artifact(lib: dict) -> dict:
     if url is None:
         repo = lib.get('url', 'https://libraries.minecraft.net')
         url = f"{repo.rstrip('/')}/{relative}" if repo else ''
+    checksums = lib.get('checksums') or []
+    legacy_sha1 = [value.lower() for value in checksums if isinstance(value, str)
+                   and re.fullmatch('[a-fA-F0-9]{40}', value)]
     return {**artifact, 'path': relative, 'url': url,
             'size': artifact.get('size', lib.get('size')),
-            'sha1': artifact.get('sha1') or lib.get('sha1'),
+            'sha1': artifact.get('sha1') or lib.get('sha1'), 'checksums': legacy_sha1,
             'loader_jar': relative.lower().endswith('.jar')}
 
 
@@ -240,7 +245,9 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
         if 'rules' in lib and not parse_rule_list(lib['rules'], {}):
             continue
         downloads = lib.get('downloads', {})
-        artifact = _loader_artifact(lib) if is_loader else downloads.get('artifact')
+        artifact = downloads.get('artifact')
+        if is_loader and (artifact or not downloads.get('classifiers')):
+            artifact = _loader_artifact(lib)
         if artifact and artifact.get('path'):
             path = _child(lib_dir, artifact['path'])
             if path not in seen_libs:
@@ -256,6 +263,11 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
         native = get_natives(lib) if 'natives' in lib else ''
         if native:
             meta = downloads.get('classifiers', {}).get(native)
+            if is_loader and lib.get('name'):
+                name, _, extension = lib['name'].partition('@')
+                meta = _loader_artifact({'name': f'{name}:{native}@{extension or "jar"}',
+                                         'url': lib.get('url', 'https://libraries.minecraft.net'),
+                                         'downloads': {'artifact': meta or {}}})
             if not meta:
                 raise RuntimeError(f"Thiếu thông tin thư viện native {native}: {lib.get('name')}")
             archive = _child(lib_dir, meta['path'])
@@ -542,6 +554,7 @@ def clean_cache() -> Dict[str, Any]:
     base_dir = path_resolver.get_base_dir()
     cleaned_items = 0
     cleaned_bytes = 0
+    failed_items = 0
 
     cache_dirs = [
         base_dir / "cache",
@@ -557,8 +570,9 @@ def clean_cache() -> Dict[str, Any]:
                         item.unlink(missing_ok=True)
                         cleaned_items += 1
                         cleaned_bytes += size
-                    except Exception:
-                        pass
+                    except OSError as exc:
+                        failed_items += 1
+                        logger.warning(f'Cannot remove {item}: {exc}')
 
     # Also clean .tmp_dl or .tmp files in instances/
     inst_dir = path_resolver.get_instances_dir()
@@ -575,12 +589,15 @@ def clean_cache() -> Dict[str, Any]:
                     tmp_file.unlink(missing_ok=True)
                     cleaned_items += 1
                     cleaned_bytes += size
-                except Exception:
-                    pass
+                except OSError as exc:
+                    failed_items += 1
+                    logger.warning(f'Cannot remove {tmp_file}: {exc}')
 
     return {
         "cleaned_items": cleaned_items,
+        "failed_items": failed_items,
         "cleaned_bytes": cleaned_bytes,
         "cleaned_mb": round(cleaned_bytes / (1024 * 1024), 2),
-        "message": f"Đã dọn dẹp {cleaned_items} file tạm ({round(cleaned_bytes / (1024 * 1024), 2)} MB)",
+        "message": f"Đã dọn dẹp {cleaned_items} file tạm ({round(cleaned_bytes / (1024 * 1024), 2)} MB)"
+                   + (f'. Không xóa được {failed_items} file.' if failed_items else ''),
     }

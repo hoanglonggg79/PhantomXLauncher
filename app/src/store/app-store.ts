@@ -1131,7 +1131,7 @@ export const useAppStore = create<AppState>((set, get) => {
       try {
         const res = await api.cleanCache()
         get().notify({
-          tone: 'success',
+          tone: res.failed_items ? 'error' : 'success',
           message: res.message,
         })
         return res
@@ -1144,12 +1144,14 @@ export const useAppStore = create<AppState>((set, get) => {
     // ── Background Music & Discord RPC Actions (Sprint 4) ──────────────────
     setBgMusicMuted: (muted) => {
       set({ bgMusicMuted: muted })
-      void api.writeSettings({ bg_music_enabled: !muted }).catch(() => undefined)
+      void api.writeSettings({ bg_music_enabled: !muted }).catch(error =>
+        get().notify({ tone: 'error', message: describeError(error) }))
     },
 
     setBgMusicVolume: (volume) => {
       set({ bgMusicVolume: volume })
-      void api.writeSettings({ bg_music_volume: volume }).catch(() => undefined)
+      void api.writeSettings({ bg_music_volume: volume }).catch(error =>
+        get().notify({ tone: 'error', message: describeError(error) }))
     },
 
     updateDiscordStatus: async (status, instanceName, loader, mcVersion) => {

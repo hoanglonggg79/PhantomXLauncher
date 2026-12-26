@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import os
 from pathlib import Path
+from loguru import logger
 
 # Inject scr/ into sys.path so we can import core
 _SIDECAR_ROOT = Path(__file__).parent
@@ -62,27 +63,18 @@ def check_java(java_path: str = "") -> dict:
     Returns ``{ok, message, path, major}`` — never raises.
     """
     try:
-        import json as _json
+        from sidecar.services.core_service import get_manager, load_config_raw
 
         # Reuse the shared manager: constructing a fresh MinecraftManager() would
         # create BASE_DIR/default as a side effect of a read-only diagnostics call.
-        try:
-            from sidecar.services.core_service import get_manager
-
-            manager = get_manager()
-        except Exception:
-            manager = MinecraftManager()
+        manager = get_manager()
 
         path = (java_path or "").strip()
 
         # No explicit path: fall back to the one saved in config.json, otherwise
         # `check_java()` below resolves it — but we still need it for `major`.
-        if not path and CONFIG_FILE.exists():
-            try:
-                cfg = _json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-                path = str(cfg.get("java_path") or "").strip()
-            except Exception:
-                path = ""
+        if not path:
+            path = str(load_config_raw().get('java_path') or '').strip()
 
         ok, message = manager.check_java(path)
 
@@ -105,8 +97,8 @@ def check_java(java_path: str = "") -> dict:
                         ok, message = True, f"✅ Java {best.get('major')} — {path}"
                     if major is None:
                         major = best.get("major")
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning(f'Cannot scan Java installations: {exc}')
 
         return {
             "ok": bool(ok),
@@ -115,6 +107,7 @@ def check_java(java_path: str = "") -> dict:
             "major": major,
         }
     except Exception as exc:  # diagnostics must never fail the whole report
+        logger.exception('Java diagnostics failed')
         return {"ok": False, "message": str(exc), "path": "", "major": None}
 
 

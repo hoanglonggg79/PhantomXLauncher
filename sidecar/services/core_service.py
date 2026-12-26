@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import json
 import threading
+from contextlib import contextmanager
 from typing import Any, Dict
 
 from loguru import logger
 
 from sidecar.logging_config import configure_logging
+from sidecar.utils.file_ops import safe_write_text
 
 _core = None
 _manager = None
 _lock = threading.Lock()
+_config_lock = threading.Lock()
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "username": "Player",
@@ -59,31 +62,13 @@ def get_manager():
 
 def load_settings() -> Dict[str, Any]:
     """config.json merged over defaults. Unknown keys from the legacy app are kept."""
-    core = get_core()
-    cfg = dict(DEFAULT_SETTINGS)
-    try:
-        if core.CONFIG_FILE.exists():
-            cfg.update(json.loads(core.CONFIG_FILE.read_text(encoding="utf-8")))
-    except Exception as e:
-        logger.warning(f"config.json unreadable, using defaults: {e}")
-    return cfg
+    return {**DEFAULT_SETTINGS, **load_config_raw()}
 
 
 def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
     """Merge a partial update into config.json without dropping legacy keys."""
-    core = get_core()
-    current: Dict[str, Any] = {}
-    try:
-        if core.CONFIG_FILE.exists():
-            current = json.loads(core.CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception as e:
-        logger.warning(f"config.json unreadable before save: {e}")
-
-    current.update({k: v for k, v in patch.items() if v is not None})
-    core.CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    core.CONFIG_FILE.write_text(
-        json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    with edit_config() as current:
+        current.update({k: v for k, v in patch.items() if v is not None})
     logger.info(f"Settings saved: {sorted(patch.keys())}")
 
     merged = dict(DEFAULT_SETTINGS)
@@ -94,34 +79,34 @@ def save_settings(patch: Dict[str, Any]) -> Dict[str, Any]:
 def load_config_raw() -> Dict[str, Any]:
     """
     Read config.json as-is (no defaults merged).
-    Returns an empty dict if the file is missing or unreadable.
+    Only a missing file represents a new installation.
     Used by modules (e.g., supporter badge) that need raw config access.
     """
     core = get_core()
     try:
-        if core.CONFIG_FILE.exists():
-            return json.loads(core.CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception as e:
-        logger.warning(f"config.json unreadable in load_config_raw: {e}")
-    return {}
+        data = json.loads(core.CONFIG_FILE.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f'Không đọc được {core.CONFIG_FILE}: {exc}') from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f'{core.CONFIG_FILE} phải chứa một đối tượng JSON.')
+    return data
 
 
-def save_config_raw(data: Dict[str, Any]) -> None:
-    """
-    Write data to config.json, replacing the file entirely.
-    The caller is responsible for merging with the existing config first.
-    Used by modules (e.g., supporter badge) that need full config control.
-    """
-    core = get_core()
-    try:
-        core.CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        core.CONFIG_FILE.write_text(
-            json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        logger.debug("config.json updated via save_config_raw")
-    except Exception as e:
-        logger.error(f"Failed to write config.json in save_config_raw: {e}")
-        raise
+class ConfigError(RuntimeError):
+    """The existing config could not be read or safely replaced."""
+
+
+@contextmanager
+def edit_config():
+    """Serialize read/modify/write across settings and supporter endpoints."""
+    with _config_lock:
+        data = load_config_raw()
+        yield data
+        result = safe_write_text(get_core().CONFIG_FILE, json.dumps(data, indent=2, ensure_ascii=False))
+        if not result.ok:
+            raise ConfigError(f'Không lưu được config.json: {result.error}')
 
 
 def app_info() -> Dict[str, Any]:

@@ -7,6 +7,7 @@ import shutil
 import hashlib
 import platform
 import threading
+import tempfile
 import time
 import subprocess
 import socket
@@ -22,6 +23,7 @@ from loguru import logger
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+from urllib3.exceptions import HTTPError as StreamError
 
 try:
     from PyQt6.QtCore import QThread, pyqtSignal, QObject, QUrl
@@ -56,8 +58,8 @@ try:
             _mcll_helper._user_agent_cache = "minecraft-launcher-lib/8.0"
         if getattr(_mcll_utils, "_version_cache", None) is None:
             _mcll_utils._version_cache = "8.0"
-    except Exception:
-        pass
+    except ImportError as exc:
+        logger.warning(f'Launcher library cache unavailable: {exc}')
 except ImportError:
     sys.stderr.write("❌ minecraft-launcher-lib missing. Run: pip install minecraft-launcher-lib\n")
     sys.exit(1)
@@ -102,8 +104,8 @@ if platform.system() == "Windows":
                 kwargs["startupinfo"] = si
             si.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 1)
             si.wShowWindow = 0  # SW_HIDE
-        except Exception:
-            pass
+        except AttributeError as exc:
+            logger.debug(f'Cannot set Windows startup flags: {exc}')
         return kwargs
 
     def _hidden_popen_init(self, *args, **kwargs):
@@ -130,7 +132,7 @@ def _resolve_base_dir() -> Path:
         from sidecar.utils.path_resolver import get_base_dir
 
         return get_base_dir()
-    except Exception:
+    except ImportError:
         return Path(user_data_dir(APP_NAME, APP_AUTHOR))
 
 
@@ -212,8 +214,11 @@ class Instance:
     @classmethod
     def load(cls, path: Path) -> Optional["Instance"]:
         try:
-            return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
-        except Exception as e:
+            data = json.loads(path.read_text(encoding='utf-8'))
+            if not isinstance(data, dict):
+                raise ValueError('Expected an instance object')
+            return cls.from_dict(data)
+        except (OSError, ValueError) as e:
             logger.error(f"Failed to load instance {path}: {e}")
             return None
 
@@ -357,7 +362,7 @@ def _get_with_source_chain(url: str, attempts: int = MANIFEST_ATTEMPTS):
                         logger.info(f"Manifest served by fallback source: {source}")
                     return response
                 last_error = RuntimeError(f"HTTP {response.status_code} from {source}")
-            except Exception as exc:
+            except requests.RequestException as exc:
                 last_error = exc
             if attempt < attempts:
                 time.sleep(min(0.5 * (2 ** (attempt - 1)), 3.0))
@@ -372,7 +377,7 @@ def _fetch_manifest() -> Optional[dict]:
     """Version manifest from the first reachable source, or None."""
     try:
         return _get_with_source_chain(MOJANG_MANIFEST_SOURCES[0]).json()
-    except Exception as exc:
+    except requests.RequestException as exc:
         logger.error(f"Mojang version manifest unavailable: {exc}")
         return None
 
@@ -389,7 +394,7 @@ def _apply_asset_mirror(data: dict) -> dict:
         ):
             text = text.replace(original, mirrored)
         return json.loads(text)
-    except Exception as exc:
+    except ValueError as exc:
         logger.warning(f"Could not rewrite URLs onto asset mirror: {exc}")
         return data
 
@@ -411,12 +416,8 @@ def ensure_version_json(version_id: str, game_dir: str, _depth: int = 0) -> Opti
         try:
             json.loads(target.read_text(encoding="utf-8"))
             return target
-        except Exception:
+        except ValueError:
             logger.warning(f"Version JSON unreadable, re-downloading: {target}")
-            try:
-                target.unlink()
-            except OSError:
-                pass
 
     manifest = _fetch_manifest()
     if manifest is None:
@@ -439,7 +440,7 @@ def ensure_version_json(version_id: str, game_dir: str, _depth: int = 0) -> Opti
         try:
             data = _get_with_source_chain(candidate).json()
             break
-        except Exception as exc:
+        except requests.RequestException as exc:
             logger.debug(f"Version JSON source failed: {candidate} ({exc})")
     if not isinstance(data, dict) or not data.get("id"):
         logger.error(f"Could not download a valid version JSON for {version_id}")
@@ -501,7 +502,7 @@ def _resilient_download_file(
 
     # Already present and valid → nothing to do (matches stock behaviour).
     if os.path.isfile(path) and not overwrite:
-        if sha1 is None:
+        if sha1 is None and os.path.getsize(path) > 0:
             return False
         try:
             if get_sha1_hash(path) == sha1:
@@ -509,62 +510,53 @@ def _resilient_download_file(
         except OSError:
             pass
 
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-    except Exception:
-        pass
+    parent = Path(path).parent
+    parent.mkdir(parents=True, exist_ok=True)
 
     set_status("Download " + os.path.basename(path))
 
     last_error: Optional[BaseException] = None
 
     for attempt in range(1, MCL_DOWNLOAD_RETRIES + 1):
+        tmp = None
         try:
             # Deliberately ignore the `session` mcll passes in: it is one shared
             # session with the default 10-connection pool, used by 8 threads at
             # once (see `_download_session()` for why that logs "pool is full").
             getter = _download_session().get
-            response = getter(
+            with getter(
                 url,
                 stream=True,
                 headers={"user-agent": get_user_agent()},
                 timeout=(MCL_CONNECT_TIMEOUT, MCL_DOWNLOAD_TIMEOUT),
-            )
-            try:
+            ) as response:
                 if response.status_code != 200:
                     # A skipped file is worse than a failed install: nothing
                     # re-checks missing files later, so the game would crash
                     # at launch (NoSuchFileException on an assets/objects/...).
                     # Raise so the retry loop — and install-level retries —
                     # get a chance to recover.
-                    raise RuntimeError(f"HTTP {response.status_code} for {url}")
-                with open(path, "wb") as fh:
+                    raise requests.HTTPError(f"HTTP {response.status_code} for {url}")
+                with tempfile.NamedTemporaryFile(dir=parent, delete=False) as fh:
+                    tmp = Path(fh.name)
                     response.raw.decode_content = True
                     if lzma_compressed:
                         fh.write(lzma.decompress(response.content))
                     else:
                         shutil.copyfileobj(response.raw, fh)
-            finally:
-                try:
-                    response.close()
-                except Exception:
-                    pass
-
             if sha1 is not None:
-                checksum = get_sha1_hash(path)
+                checksum = get_sha1_hash(tmp)
                 if checksum != sha1:
                     raise InvalidChecksum(url, path, sha1, checksum)
-
+            elif not tmp.stat().st_size:
+                raise requests.RequestException(f'Empty response for {url}')
+            tmp.replace(path)
             return True
-
-        except InvalidChecksum as exc:
+        except (InvalidChecksum, requests.RequestException, StreamError, lzma.LZMAError) as exc:
             last_error = exc
-            try:
-                os.remove(path)
-            except OSError:
-                pass
-        except Exception as exc:
-            last_error = exc
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
         if attempt < MCL_DOWNLOAD_RETRIES:
             time.sleep(min(0.5 * (2 ** (attempt - 1)), 5.0))
@@ -574,7 +566,7 @@ def _resilient_download_file(
     )
     raise RuntimeError(
         f"Download failed after {MCL_DOWNLOAD_RETRIES} attempts: {url} ({last_error})"
-    )
+    ) from last_error
 
 
 def _apply_mcll_resilience() -> None:
@@ -595,13 +587,14 @@ def _apply_mcll_resilience() -> None:
             import minecraft_launcher_lib._helper as _helper_mod
 
             _helper_mod.download_file = _resilient_download_file
-        except Exception as exc:
+        except ImportError as exc:
             logger.debug(f"mcll _helper patch skipped: {exc}")
 
         for sub in ("install", "runtime", "natives"):
             try:
                 module = importlib.import_module(f"minecraft_launcher_lib.{sub}")
-            except Exception:
+            except ImportError as exc:
+                logger.debug(f'mcll module {sub} unavailable: {exc}')
                 continue
             if hasattr(module, "download_file"):
                 module.download_file = _resilient_download_file
@@ -623,11 +616,8 @@ def _apply_mcll_resilience() -> None:
                     return entry["response"]
 
                 response = _get_with_source_chain(url)
-                try:
-                    if response.status_code == 200:
-                        cache[url] = {"response": response, "datetime": now}
-                except Exception:
-                    pass
+                if response.status_code == 200:
+                    cache[url] = {"response": response, "datetime": now}
                 return response
 
             _cache_helper_mod.get_requests_response_cache = _resilient_requests_response_cache
@@ -635,9 +625,9 @@ def _apply_mcll_resilience() -> None:
             try:
                 _utils_mod = importlib.import_module("minecraft_launcher_lib.utils")
                 _utils_mod.get_requests_response_cache = _resilient_requests_response_cache
-            except Exception as exc:
+            except ImportError as exc:
                 logger.debug(f"mcll utils cache patch skipped: {exc}")
-        except Exception as exc:
+        except ImportError as exc:
             logger.debug(f"mcll manifest cache patch skipped: {exc}")
 
         # 3. Cap the fan-out of the two parallel phases. install_minecraft_version
@@ -667,7 +657,7 @@ def _apply_mcll_resilience() -> None:
             f"(workers={MCL_DOWNLOAD_WORKERS}, retries={MCL_DOWNLOAD_RETRIES}, "
             f"timeout={MCL_DOWNLOAD_TIMEOUT}s)"
         )
-    except Exception as exc:
+    except (ImportError, AttributeError) as exc:
         logger.warning(f"Could not apply mcll download resilience, using stock behaviour: {exc}")
 
 
@@ -727,7 +717,7 @@ class MinecraftManager:
                 p = info.get("path") if isinstance(info, dict) else getattr(info, "path", None)
                 if p and Path(p).exists():
                     candidates.append(str(p))
-        except Exception as e:
+        except (ImportError, OSError, subprocess.SubprocessError) as e:
             logger.debug(f"mcll java_utils: {e}")
 
         jh = os.environ.get("JAVA_HOME")
@@ -771,7 +761,7 @@ class MinecraftManager:
                                     break
                     except OSError:
                         pass
-            except Exception as e:
+            except (ImportError, OSError) as e:
                 logger.debug(f"Registry Java lookup failed: {e}")
 
         seen = set()
@@ -826,10 +816,7 @@ class MinecraftManager:
         return 21
 
     def find_java_for_version(self, mc_version: str) -> Optional[str]:
-        try:
-            target = self.required_java_for_mc(mc_version)
-        except Exception:
-            target = 21
+        target = self.required_java_for_mc(mc_version)
 
         all_javas = self._scan_all_java_installs()
         for jp in all_javas:
@@ -857,7 +844,7 @@ class MinecraftManager:
                 p = info.get("path") if isinstance(info, dict) else getattr(info, "path", None)
                 if p and Path(p).exists():
                     candidates.append(str(p))
-        except Exception as e:
+        except (ImportError, OSError, subprocess.SubprocessError) as e:
             logger.debug(f"mcll java_utils: {e}")
 
         jh = os.environ.get("JAVA_HOME")
@@ -897,7 +884,7 @@ class MinecraftManager:
                                 pass
                         except OSError:
                             break
-            except Exception as e:
+            except (ImportError, OSError) as e:
                 logger.debug(f"Registry Java lookup failed: {e}")
 
         def _ver_key(p: str) -> int:
@@ -996,15 +983,18 @@ class MinecraftManager:
             if CONFIG_FILE.exists():
                 try:
                     cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-                    jp = cfg.get("java_path", "").strip()
-                except Exception as e:
+                    if not isinstance(cfg, dict):
+                        raise ValueError('Expected config.json to contain an object')
+                    jp = str(cfg.get('java_path') or '').strip()
+                except (OSError, ValueError) as e:
                     logger.warning(f"Config load error in check_java: {e}")
+                    return False, f'Không đọc được config.json: {e}'
 
         if jp:
             if Path(jp).exists():
                 v = self.java_version(jp)
                 if v is None:
-                    return True, f"✅ Java (Tùy chỉnh) "
+                    return False, f'Không xác định được phiên bản Java ({jp})'
                 return True, f"✅ Java {v} (Tùy chỉnh) "
             else:
                 logger.warning(f"Customized Java path not found: {jp}. Falling back to system Java.")
@@ -1028,7 +1018,7 @@ class MinecraftManager:
             if res:
                 return res
             logger.warning("mcll.utils.get_version_list returned 0 matching versions, attempting fallback.")
-        except Exception as e:
+        except (OSError, ValueError, KeyError) as e:
             logger.warning(f"mcll.utils.get_version_list failed: {e}. Attempting direct Mojang manifest fallback.")
 
         # Fallback used to re-request the *same* legacy `launchermeta` host that
@@ -1101,65 +1091,23 @@ class MinecraftManager:
             return False
 
         def _cb(current, maximum, label):
-            try:
-                c = int(current or 0)
-                t = int(maximum or 0)
-                s = str(label or "Đang tải…")
-                if cb_progress:
-                    cb_progress(c, t, s)
-                if cb_log and s:
-                    cb_log(f"  {s}")
-            except Exception as inner:
-                logger.debug(f"Progress callback error: {inner}")
-
-        def _cb_legacy(data):
-            if isinstance(data, dict):
-                c = data.get("current", 0)
-                t = data.get("total", data.get("max", 0))
-                s = data.get("status", data.get("label", "Downloading…"))
-            else:
-                c, t, s = 0, 0, str(data)
-            if cb_progress and t:
-                cb_progress(int(c), int(t), str(s))
+            s = str(label or 'Đang tải…')
+            if cb_progress:
+                cb_progress(int(current or 0), int(maximum or 0), s)
             if cb_log and s:
-                cb_log(f"  {s}")
+                cb_log(f'  {s}')
 
         last_error: Optional[BaseException] = None
-        use_legacy = False
 
         for attempt in range(1, INSTALL_ATTEMPTS + 1):
             try:
-                if use_legacy:
-                    mcll.install.install_minecraft_version(
-                        version_id, game_dir, callback=_cb_legacy
-                    )
-                else:
-                    mcll.install.install_minecraft_version(
-                        version_id,
-                        game_dir,
-                        callback={
-                            "setStatus": lambda s: _cb(0, 0, s),
-                            "setProgress": lambda c: None,
-                            "setMax": lambda m: None,
-                        },
-                    )
+                mcll.install.install_minecraft_version(
+                    version_id, game_dir, callback={'setStatus': lambda s: _cb(0, 0, s)},
+                )
                 logger.info(f"Vanilla {version_id} đã được cài đặt vào {game_dir}")
                 return True
 
-            except TypeError as e:
-                # mcll changed its callback contract — fall back to the legacy
-                # dict once, without treating it as a transient network failure.
-                if not use_legacy:
-                    use_legacy = True
-                    logger.warning(
-                        f"mcll callback signature mismatch, retrying with legacy callback: {e}"
-                    )
-                    if cb_log:
-                        cb_log("📦 Thử cài đặt lại với legacy callback…")
-                    continue
-                last_error = e
-
-            except Exception as e:
+            except (OSError, StreamError, RuntimeError) as e:
                 last_error = e
 
             logger.warning(
@@ -1222,8 +1170,8 @@ class MinecraftManager:
                     cb_log(f"❌ Không thấy profile fabric-loader-{lv}-{mc_version} sau khi cài.")
                 return False
             return True
-        except Exception as e:
-            logger.error(f"install_fabric: {e}")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            logger.exception(f"install_fabric: {e}")
             if cb_log:
                 cb_log(f"❌ Lỗi cài đặt Fabric: {e}")
             return False
@@ -1245,7 +1193,7 @@ class MinecraftManager:
                 f"using global latest {latest}"
             )
             return latest or ""
-        except Exception as e:
+        except (OSError, ValueError, KeyError, IndexError) as e:
             logger.warning(f"resolve_fabric_loader: {e}")
             return ""
 
@@ -1287,12 +1235,12 @@ class MinecraftManager:
                 mcll.forge.install_forge_version(version_str, game_dir, java=java_path)
                 logger.info(f"Forge đã được cài đặt (thử lại): {version_str}")
                 return True
-            except Exception as e2:
+            except (OSError, RuntimeError, subprocess.SubprocessError) as e2:
                 logger.error(f"install_forge retry failed: {e2}")
                 if cb_log:
                     cb_log(f"❌ Forge lỗi (thử lại): {e2}")
                 return False
-        except Exception as e:
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.error(f"install_forge: {e}")
             if cb_log:
                 cb_log(f"❌ Forge lỗi: {e}")
@@ -1304,7 +1252,7 @@ class MinecraftManager:
             r = self.session.get(url, timeout=10)
             r.raise_for_status()
             return [entry["loader"]["version"] for entry in r.json()]
-        except Exception as e:
+        except (requests.RequestException, KeyError) as e:
             logger.warning(f"get_fabric_loaders: {e}")
             return []
 
@@ -1318,7 +1266,7 @@ class MinecraftManager:
                 if k.startswith(mc_version + "-"):
                     versions.append(v)
             return sorted(set(versions), reverse=True)
-        except Exception as e:
+        except requests.RequestException as e:
             logger.warning(f"get_forge_versions: {e}")
             return []
 
@@ -1345,7 +1293,7 @@ class MinecraftManager:
                 _loader.install(mc_version, game_dir, loader_version=lv, java=jp)
             logger.info(f"Quilt đã được cài đặt: {mc_version}")
             return True
-        except Exception as e:
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.error(f"install_quilt failed: {e}")
             if cb_log:
                 cb_log(f"❌ Quilt lỗi: {e}")
@@ -1384,12 +1332,12 @@ class MinecraftManager:
                     full_neoforge, game_dir, java=java_path or None
                 )
                 return True
-            except Exception as e2:
+            except (OSError, RuntimeError, subprocess.SubprocessError) as e2:
                 logger.error(f"install_neoforge retry: {e2}")
                 if cb_log:
                     cb_log(f"❌ NeoForge error (retry): {e2}")
                 return False
-        except Exception as e:
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             logger.error(f"install_neoforge failed: {e}")
             if cb_log:
                 cb_log(f"❌ NeoForge lỗi: {e}")
@@ -1413,7 +1361,7 @@ class MinecraftManager:
             r = self.session.get(self.MODRINTH_SEARCH, params=params, timeout=10)
             r.raise_for_status()
             return r.json().get("hits", [])
-        except Exception as e:
+        except requests.RequestException as e:
             logger.warning(f"search_modrinth: {e}")
             return []
 
@@ -1430,7 +1378,7 @@ class MinecraftManager:
             r = self.session.get(url, params=params, timeout=10)
             r.raise_for_status()
             return r.json()
-        except Exception as e:
+        except requests.RequestException as e:
             logger.warning(f"get_modrinth_versions: {e}")
             return []
 
@@ -1465,7 +1413,7 @@ class MinecraftManager:
                 cb_log(f"✅ {filename} đã được tải xuống ({downloaded // 1024} KB)")
             logger.info(f"Mod đã được tải xuống: {dest}")
             return True
-        except Exception as e:
+        except (OSError, ValueError) as e:
             logger.error(f"download_mod: {e}")
             if cb_log:
                 cb_log(f"❌ Lỗi tải xuống: {e}")
@@ -1513,10 +1461,7 @@ class MinecraftManager:
             jvm_args += extra_jvm.split()
 
         if not uuid:
-            try:
-                uuid = str(_uuid_mod.uuid3(_uuid_mod.NAMESPACE_DNS, username))
-            except Exception:
-                uuid = str(_uuid_mod.uuid4())
+            uuid = str(_uuid_mod.uuid3(_uuid_mod.NAMESPACE_DNS, username))
 
         options = {
             "username": username,
@@ -1526,11 +1471,7 @@ class MinecraftManager:
             "launcherName": APP_NAME,
             "launcherVersion": APP_VERSION,
         }
-        try:
-            cmd = mcll.command.get_minecraft_command(version_id, game_dir, options)
-        except Exception as e:
-            logger.error(f"build_command failed: {e}")
-            raise
+        cmd = mcll.command.get_minecraft_command(version_id, game_dir, options)
 
         if cmd:
             cmd[0] = java
@@ -1553,8 +1494,8 @@ class MinecraftManager:
                 try:
                     old.unlink()
                     removed += 1
-                except Exception:
-                    pass
+                except OSError as exc:
+                    logger.warning(f'Cannot remove old crash report {old}: {exc}')
         if cb_log:
             cb_log(f"🧹 Pre-launch cleanup: removed {removed} old crash report(s)")
         logger.info(f"Pre-launch cleanup done ({removed} files) in {game_dir}")
@@ -1626,7 +1567,7 @@ class MinecraftManager:
     def get_available_java_runtimes(self) -> list:
         try:
             return mcll.runtime.get_available_runtimes()
-        except Exception as e:
+        except (OSError, ValueError) as e:
             logger.error(f"get_available_java_runtimes failed: {e}")
             return []
 
@@ -1657,7 +1598,7 @@ class MinecraftManager:
 
         try:
             rc, output = run_powershell_elevated_silent(cmd, cb_log=cb_log)
-        except Exception as e:
+        except (OSError, subprocess.SubprocessError) as e:
             logger.error(f"install_openjdk_winget elevated powershell failed: {e}")
             if cb_log:
                 cb_log(f"❌ Lỗi khi chạy Winget: {e}")
@@ -1739,7 +1680,7 @@ class MinecraftManager:
             if java_path and cb_log:
                 cb_log(f"✅ Cài đặt thành công: {java_path}")
             return java_path
-        except Exception as e:
+        except (OSError, RuntimeError) as e:
             logger.error(f"install_java_runtime_mojang failed: {e}")
             if cb_log:
                 cb_log(f"❌ Lỗi khi cài đặt môi trường chạy Java: {e}")
@@ -1830,21 +1771,12 @@ class MinecraftManager:
                                 break
                 except OSError:
                     pass
-        except Exception as e:
+        except (ImportError, OSError) as e:
             logger.debug(f"Registry PATH refresh failed: {e}")
 
     def _update_java_path_in_config(self, java_path: str):
-        try:
-            cfg = {}
-            if CONFIG_FILE.exists():
-                cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-            cfg["java_path"] = java_path
-            CONFIG_FILE.write_text(
-                json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8"
-            )
-            logger.info(f"Java path updated in config: {java_path}")
-        except Exception as e:
-            logger.warning(f"Failed to update java_path in config: {e}")
+        from sidecar.services.core_service import save_settings
+        save_settings({'java_path': java_path})
 
     def _find_installed_java_path(
         self, game_dir: str, runtime_name: str
@@ -1945,8 +1877,8 @@ class MicrosoftAuthWorker(QThread):
 
             return auth_code["value"]
 
-        except Exception as e:
-            print(f"Lỗi khởi chạy server local: {e}")
+        except OSError as e:
+            logger.error(f"Lỗi khởi chạy server local: {e}")
             return None
         finally:
             if self.httpd:
@@ -2284,14 +2216,14 @@ class DiscordPresence:
             try:
                 self.client.clear()
             except Exception:
-                pass
+                logger.exception('Cannot clear Discord presence')
 
     def close(self):
         if self.client:
             try:
                 self.client.close()
             except Exception:
-                pass
+                logger.exception('Cannot close Discord presence')
             self.client = None
             self._running = False
 
@@ -2308,7 +2240,7 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
                 capture_output=True, text=True, timeout=900,
             )
             return r.returncode, (r.stdout or "") + (r.stderr or "")
-        except Exception as e:
+        except (OSError, subprocess.SubprocessError, UnicodeError) as e:
             logger.error(f"run_powershell_elevated_silent non-Windows failed: {e}")
             return -1, str(e)
 
@@ -2366,7 +2298,7 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
 
         ok = ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei))
         if not ok:
-            err = ctypes.get_last_error()
+            err = ctypes.GetLastError() or -1
             if err == 1223:
                 if cb_log:
                     cb_log("❌ UAC bị hủy — không cài đặt được Java.")
@@ -2378,18 +2310,19 @@ def run_powershell_elevated_silent(command: str, cb_log=None) -> tuple[int, str]
         hProc = sei.hProcess
         if hProc:
             try:
-                ctypes.windll.kernel32.WaitForSingleObject(hProc, 0xFFFFFFFF)
+                handle = ctypes.c_void_p(hProc)
+                if ctypes.windll.kernel32.WaitForSingleObject(handle, 0xFFFFFFFF) != 0:
+                    raise ctypes.WinError()
                 exit_code = ctypes.c_ulong(0)
-                ctypes.windll.kernel32.GetExitCodeProcess(hProc, ctypes.byref(exit_code))
-                ctypes.windll.kernel32.CloseHandle(hProc)
+                if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    raise ctypes.WinError()
                 return int(exit_code.value), ""
-            except Exception as e:
-                logger.warning(f"Failed waiting for elevated process: {e}")
-                return -1, str(e)
+            finally:
+                ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(hProc))
 
-        return 0, ""
+        return -1, 'Cannot confirm elevated process exit status'
 
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError) as e:
         logger.error(f"run_powershell_elevated_silent failed: {e}")
         if cb_log:
             cb_log(f"❌ Lỗi khi chạy PowerShell nâng cao: {e}")
@@ -2404,7 +2337,7 @@ def open_path(path: str):
             subprocess.Popen(["open", path])
         else:
             subprocess.Popen(["xdg-open", path])
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError) as e:
         logger.error(f"open_path({path}): {e}")
 
 

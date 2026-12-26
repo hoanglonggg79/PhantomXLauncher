@@ -88,11 +88,7 @@ def java_status(mc_version: str = Query(default="", description="Optional MC ver
         required = required_java_for_mc(mc_version)
 
     # Count installed runtimes so the UI can show a "Manage" badge
-    try:
-        installs = scan_java_installations()
-        installs_count = len(installs)
-    except Exception:
-        installs_count = 0
+    installs_count = len(scan_java_installations())
 
     return {
         "ok": ok,

@@ -53,7 +53,7 @@ def report_bug(payload: BugReportPayload) -> Dict[str, Any]:
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(ve),
         )
-    except Exception as e:
+    except RuntimeError as e:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Lỗi khi gửi báo cáo: {e}",

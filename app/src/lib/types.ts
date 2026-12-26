@@ -504,6 +504,7 @@ export interface ResetOptionsResponse {
 }
 
 export interface CleanCacheResponse {
+  failed_items: number
   cleaned_items: number
   cleaned_bytes: number
   cleaned_mb: number

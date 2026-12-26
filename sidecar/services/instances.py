@@ -167,7 +167,8 @@ def serialize(inst) -> Dict[str, Any]:
     try:
         installed = (mgr.is_version_installed(inst.version_id, inst.game_dir)
                      and (inst.loader == 'vanilla' or resolve_launch_version(inst) != inst.version_id))
-    except Exception:
+    except OSError as exc:
+        logger.warning(f'Cannot inspect installation {inst.name}: {exc}')
         installed = False
 
     return {
@@ -422,9 +423,11 @@ def launch_instance(
             )
         try:
             elyby_auth.refresh_session()
-            creds = elyby_auth.get_session_credentials() or creds
-        except Exception as e:
-            logger.warning(f"Ely.by token refresh before launch failed: {e}")
+        except elyby_auth.ElybyAuthError as exc:
+            raise InstanceError(str(exc), status=exc.status) from exc
+        creds = elyby_auth.get_session_credentials()
+        if not creds:
+            raise InstanceError('Không đọc được phiên Ely.by sau khi làm mới.', status=401)
 
         minecraft_runtime.ensure_authlib_injector()
         extra_jvm = minecraft_runtime.prepend_authlib_jvm(extra_jvm)
@@ -501,17 +504,15 @@ def _run_game(
                 level="warning",
             )
 
-        actual_major = get_java_info(effective_java).get("major") if effective_java else None
+        actual_major = (get_java_info(effective_java) or {}).get("major") if effective_java else None
         if actual_major and actual_major < required_major:
-            ctx.log(
-                f"⚠️ Java {actual_major} không thể chạy Minecraft {inst.version_id} "
+            raise RuntimeError(
+                f"Java {actual_major} không thể chạy Minecraft {inst.version_id} "
                 f"(class file cần Java {required_major}+). Mở Cài đặt → Java "
-                f"Runtime rồi tải Java {required_major} để chơi phiên bản này.",
-                level="warning",
+                f"Runtime rồi tải Java {required_major} để chơi phiên bản này."
             )
-    except Exception as e:
-        logger.debug(f"Java pre-resolution failed, using configured path: {e}")
-        effective_java = java_path
+    except OSError as exc:
+        raise RuntimeError(f'Không kiểm tra được Java: {exc}') from exc
 
     cmd = mgr.build_command(
         launch_vid,
@@ -560,8 +561,9 @@ def _run_game(
             mc_version=mc_ver,
             is_supporter=is_sup,
         )
-    except Exception as e:
-        logger.debug(f"Discord RPC in_game trigger warning: {e}")
+    except Exception:
+        # Optional integration: never abandon a running child process.
+        logger.exception('Discord RPC in_game update failed')
 
     try:
         if proc.stdout is not None:
@@ -583,7 +585,7 @@ def _run_game(
             from sidecar.services.discord_rpc import get_discord_rpc_service
             get_discord_rpc_service().update_presence(status="idle")
         except Exception:
-            pass
+            logger.exception('Discord RPC idle update failed')
 
     ctx.progress(4, 4, "Game exited")
     ctx.log(f"Game exited with code {rc}")
@@ -597,7 +599,7 @@ def _touch_last_played(inst) -> None:
         inst.last_played = datetime.now().isoformat()
         inst.play_count = int(getattr(inst, "play_count", 0) or 0) + 1
         save_instance(inst)
-    except Exception as e:
+    except (OSError, ValueError, TypeError) as e:
         logger.warning(f"Could not update last_played for {inst.name}: {e}")
 
 
@@ -779,7 +781,7 @@ def _clone(
     ctx.log(f"Cloning '{inst.name}' → '{new_name}' (physical copy)")
     work = _clone_worklist(src, dest, skip)
     total = len(work) + 1
-    dest.mkdir(parents=True, exist_ok=True)
+    dest.mkdir(parents=True, exist_ok=False)
 
     try:
         for i, (source, target) in enumerate(work, start=1):
@@ -788,26 +790,23 @@ def _clone(
             res = safe_copytree(source, target) if source.is_dir() else safe_copy(source, target)
             if not res.ok:
                 raise RuntimeError(f"Copy failed at {source.relative_to(src)}: {res.error}")
+        clone = core.Instance(
+            name=new_name, version_id=inst.version_id, loader=getattr(inst, 'loader', 'vanilla'),
+            loader_version=getattr(inst, 'loader_version', ''), game_dir=str(dest),
+        )
+        clone.notes = getattr(inst, 'notes', '')
+        clone.mods = [] if 'mods' in skip else list(getattr(inst, 'mods', []) or [])
+        clone.last_played = ''
+        clone.play_count = 0
+        ctx.check_cancelled()
+        ctx.progress(total, total, 'Writing instance.json')
+        save_instance(clone)
     except Exception:
-        # A half-copied directory would list as a broken instance; roll it back.
-        ctx.log("Rolling back the partial clone", level="warning")
-        safe_rmtree(dest)
+        ctx.log('Rolling back the partial clone', level='warning')
+        rollback = safe_rmtree(dest)
+        if not rollback.ok:
+            logger.error(f'Failed to roll back clone: {rollback.error}')
         raise
-
-    clone = core.Instance(
-        name=new_name,
-        version_id=inst.version_id,
-        loader=getattr(inst, "loader", "vanilla"),
-        loader_version=getattr(inst, "loader_version", ""),
-        game_dir=str(dest),
-    )
-    clone.notes = getattr(inst, "notes", "")
-    clone.mods = [] if "mods" in skip else list(getattr(inst, "mods", []) or [])
-    clone.last_played = ""
-    clone.play_count = 0
-
-    ctx.progress(total, total, "Writing instance.json")
-    save_instance(clone)
     ctx.log(f"Clone ready: '{new_name}'")
     logger.info(f"Instance cloned: {inst.name} → {new_name} ({len(work)} items)")
     return {"instance": serialize(clone), "source": inst.name, "items_copied": len(work)}

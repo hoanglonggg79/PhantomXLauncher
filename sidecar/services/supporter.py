@@ -23,7 +23,7 @@ from typing import Any, Dict, Optional
 
 from loguru import logger
 
-from sidecar.services.core_service import load_config_raw
+from sidecar.services.core_service import ConfigError, load_config_raw
 
 SUPPORTER_PUBLIC_KEY_PEM = """-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArXoH8vIMorBF73KP4oH9
@@ -45,7 +45,7 @@ try:
         SUPPORTER_PUBLIC_KEY_PEM.encode("utf-8")
     )
     logger.debug("Supporter public key loaded successfully")
-except Exception as e:  # pragma: no cover - cryptography is a hard dependency
+except (ImportError, ValueError) as e:  # pragma: no cover - cryptography is a hard dependency
     _public_key = None
     _crypto_error = str(e)
     logger.error(f"Failed to load supporter public key: {e}")
@@ -58,8 +58,8 @@ def get_supporter_config() -> Dict[str, Any]:
     """Raw `supporter` block from config.json ({} when absent/invalid)."""
     try:
         cfg = load_config_raw()
-    except Exception as e:
-        logger.debug(f"Could not read config for supporter state: {e}")
+    except ConfigError as e:
+        logger.warning(f"Could not read config for supporter state: {e}")
         return {}
 
     data = cfg.get("supporter")
@@ -85,7 +85,7 @@ def verify_token(token: str) -> Dict[str, Any]:
         padded = token + "=" * padding_needed
         try:
             raw = base64.urlsafe_b64decode(padded)
-        except Exception:
+        except ValueError:
             return {"valid": False, "error": "Invalid token format: Base64URL decode failed"}
 
         null_idx = raw.find(b"\x00")
@@ -104,7 +104,7 @@ def verify_token(token: str) -> Dict[str, Any]:
             _public_key.verify(signature, payload_bytes, padding.PKCS1v15(), hashes.SHA256())
         except InvalidSignature:
             return {"valid": False, "error": "Invalid signature"}
-        except Exception as e:
+        except ValueError as e:
             return {"valid": False, "error": f"Signature verification error: {e}"}
 
         return {
@@ -114,13 +114,13 @@ def verify_token(token: str) -> Dict[str, Any]:
             "issued_at": payload.get("issued_at"),
         }
 
-    except Exception as e:
+    except ValueError as e:
         logger.warning(f"Unexpected error during token verification: {e}")
         return {"valid": False, "error": f"Verification failed: {e}"}
 
 
 def _hwid_matches(data: Dict[str, Any]) -> bool:
-    """HWID binding check for cloud supporter keys (fails open when unavailable)."""
+    """A bound badge requires a successful device check."""
     saved_hwid = data.get("hwid")
     if not saved_hwid:
         return True
@@ -128,9 +128,9 @@ def _hwid_matches(data: Dict[str, Any]) -> bool:
         from sidecar.services.hwid import get_hwid_hash
 
         return saved_hwid == get_hwid_hash()
-    except Exception as e:
-        logger.debug(f"HWID check skipped: {e}")
-        return True
+    except (ImportError, OSError) as e:
+        logger.warning(f"HWID check unavailable: {e}")
+        return False
 
 
 def get_supporter_status() -> Dict[str, Any]:
@@ -185,17 +185,14 @@ def get_supporter_status() -> Dict[str, Any]:
             "theme": data.get("theme", "default"),
             "type": "rsa_offline",
         }
-    except Exception as e:
+    except (OSError, ConfigError) as e:
         logger.warning(f"Error reading local supporter status: {e}")
         return {"active": False, "valid": False, "error": str(e)}
 
 
 def is_supporter() -> bool:
     """Fast boolean used by the Discord RPC presence update."""
-    try:
-        return bool(get_supporter_status().get("valid", False))
-    except Exception:
-        return False
+    return bool(get_supporter_status().get("valid", False))
 
 
 __all__ = [

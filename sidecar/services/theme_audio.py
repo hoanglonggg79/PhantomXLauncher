@@ -77,7 +77,7 @@ def ensure_theme_audio(force: bool = False) -> Dict[str, Any]:
                 "size": target.stat().st_size,
                 "message": "Theme music downloaded successfully",
             }
-        except Exception as e:
+        except OSError as e:
             logger.warning(f"Failed to download theme music: {e}")
             return {
                 "ready": False,

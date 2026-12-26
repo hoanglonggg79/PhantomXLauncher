@@ -172,6 +172,19 @@ class RepairTests(unittest.TestCase):
                     repair.check_files(self.ctx, self.inst)
                 self.assertTrue(instances.incomplete_marker(self.inst).exists())
 
+    def test_loader_native_only_classifier_extracted_for_launch_profile(self):
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, 'w') as archive:
+            archive.writestr('test.dll', b'native')
+        self.files['native'] = jar.getvalue()
+        self.profile('forge', '54.1', [dict(name='org.test:jni:1', natives={'windows': 'win'},
+            downloads={'classifiers': {'win': {'url': 'native'}}})])
+        with patch.object(repair, 'get_natives', return_value='win'):
+            result = repair.check_files(self.ctx, self.inst, deep=True)
+        self.assertTrue(result['rebuilt_natives'])
+        native = self.root / 'versions' / 'forge-54.1-1.21.4' / 'natives/test.dll'
+        self.assertEqual(native.read_bytes(), b'native')
+
     def analyze(self, content, filename='logs/latest.log'):
         path = self.root / filename
         path.parent.mkdir(exist_ok=True)

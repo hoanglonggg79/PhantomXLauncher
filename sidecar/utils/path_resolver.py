@@ -72,7 +72,7 @@ def get_base_dir() -> Path:
         from platformdirs import user_data_dir
 
         return Path(user_data_dir(APP_NAME, APP_AUTHOR))
-    except Exception:
+    except ImportError:
         local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return Path(local) / APP_AUTHOR / APP_NAME
 

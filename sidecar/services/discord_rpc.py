@@ -32,7 +32,8 @@ def _app_version() -> str:
         from sidecar.services.core_service import get_core
 
         return str(getattr(get_core(), "APP_VERSION", "1.3.0"))
-    except Exception:
+    except (ImportError, OSError) as exc:
+        logger.warning(f'Discord using fallback app version: {exc}')
         return "1.3.0"
 
 
@@ -65,13 +66,13 @@ class DiscordRpcService:
         self._stop_event.set()
         try:
             self._queue.put_nowait({"action": "stop"})
-        except Exception:
-            pass
+        except queue.Full:
+            logger.debug('Discord queue full; worker will stop via stop event')
         if self._rpc:
             try:
                 self._rpc.close()
             except Exception:
-                pass
+                logger.exception('Discord IPC close failed')
             self._connected = False
 
     def set_enabled(self, enabled: bool) -> None:
@@ -80,7 +81,7 @@ class DiscordRpcService:
             try:
                 self._rpc.clear()
             except Exception:
-                pass
+                logger.exception('Discord IPC clear failed')
 
     def update_presence(
         self,
@@ -109,7 +110,7 @@ class DiscordRpcService:
                 except queue.Empty:
                     break
             self._queue.put_nowait(payload)
-        except Exception as e:
+        except queue.Full as e:
             logger.debug(f"Could not enqueue Discord RPC update: {e}")
 
     def _ensure_connection(self) -> bool:

@@ -18,7 +18,6 @@ from sidecar.services.core_service import get_core, get_manager, load_settings
 from sidecar.services.instances import (
     CONFIG_NAME,
     InstanceError,
-    save_instance,
     serialize,
     validate_name,
 )
@@ -109,7 +108,7 @@ def detect_modpack_format(zip_path: Path) -> Literal["curseforge", "modrinth", "
                 return "curseforge"
             if "modrinth.index.json" in names or any(n.endswith("/modrinth.index.json") for n in names):
                 return "modrinth"
-    except Exception as e:
+    except (OSError, zipfile.BadZipFile) as e:
         logger.warning(f"Failed to inspect zip {zip_path}: {e}")
     return "unknown"
 
@@ -256,7 +255,7 @@ def _resolve_and_download_cf_file(
             data = resp.json().get("data", {})
             file_name = data.get("fileName") or file_name
             dl_url = data.get("downloadUrl") or ""
-    except Exception as e:
+    except (requests.RequestException, ValueError) as e:
         logger.debug(f"CF proxy metadata failed for {project_id}/{file_id}: {e}")
 
     # 1b. If dl_url missing, try worker download-url endpoint
@@ -266,7 +265,7 @@ def _resolve_and_download_cf_file(
             resp = session.get(url, headers=cf_proxy_headers(), timeout=12)
             if resp.status_code == 200:
                 dl_url = resp.json().get("data") or ""
-        except Exception as e:
+        except (requests.RequestException, ValueError) as e:
             logger.debug(f"CF proxy download-url failed for {project_id}/{file_id}: {e}")
 
     # 2. Fallback to direct CF API metadata
@@ -278,7 +277,7 @@ def _resolve_and_download_cf_file(
                 data = resp.json().get("data", {})
                 file_name = data.get("fileName") or file_name
                 dl_url = data.get("downloadUrl") or ""
-        except Exception as e:
+        except (requests.RequestException, ValueError) as e:
             logger.debug(f"Direct CF API metadata failed for {project_id}/{file_id}: {e}")
 
     # 2b. Fallback to direct CF API download-url
@@ -288,7 +287,7 @@ def _resolve_and_download_cf_file(
             resp = session.get(url, headers=cf_headers(), timeout=12)
             if resp.status_code == 200:
                 dl_url = resp.json().get("data") or ""
-        except Exception as e:
+        except (requests.RequestException, ValueError) as e:
             logger.debug(f"Direct CF API download-url failed for {project_id}/{file_id}: {e}")
 
     # 3. Fallback to CDN standard path pattern if downloadUrl is restricted
@@ -320,7 +319,8 @@ def _resolve_and_download_cf_file(
             raise IOError(f"Downloaded file {file_name} is empty")
 
         return (True, file_name)
-    except Exception as e:
+    except OSError as e:
+        dest.unlink(missing_ok=True)
         if not required:
             logger.warning(f"Optional CF file download failed {file_name}: {e}")
             return (False, file_name)
@@ -336,14 +336,14 @@ def _download_mr_file(
     """Download single Modrinth mod file with mirror fallbacks."""
     rel_path = file_info.get("path", "")
     downloads = file_info.get("downloads", [])
-    if not downloads or not rel_path:
-        return (False, rel_path or "unknown")
 
     # Filter out server-only mods if client is unsupported
     env = file_info.get("env", {})
     if env.get("client") == "unsupported":
         logger.info(f"Skipping server-only mod for client: {rel_path}")
         return (True, rel_path)
+    if not downloads or not rel_path:
+        raise ValueError(f'Missing Modrinth path or download URL: {rel_path}')
 
     dest = (instance_dir / rel_path).resolve()
     if not dest.is_relative_to(instance_dir.resolve()):
@@ -366,7 +366,7 @@ def _download_mr_file(
                 success = True
                 break
             dest.unlink(missing_ok=True)
-        except Exception as e:
+        except OSError as e:
             last_err = e
             dest.unlink(missing_ok=True)
             continue
@@ -397,7 +397,7 @@ def install_modpack_task(
     inst_root = path_resolver.get_instances_dir()
     final_dir = inst_root / clean_name
 
-    if (final_dir / CONFIG_NAME).exists():
+    if final_dir.exists():
         raise InstanceError(f"Instance already exists: '{clean_name}'")
 
     staging_dir = inst_root / f"_staging_{clean_name}_{uuid.uuid4().hex[:8]}"
@@ -568,7 +568,6 @@ def install_modpack_task(
                     if ctx.cancelled:
                         for f in future_to_file:
                             f.cancel()
-                        pool.shutdown(wait=False, cancel_futures=True)
                         raise TaskCancelled("Task cancelled")
 
                     try:
@@ -577,9 +576,15 @@ def install_modpack_task(
                             completed_mods += 1
                         else:
                             failed_mods += 1
-                    except Exception as dl_err:
+                    except (OSError, ValueError, RuntimeError) as dl_err:
+                        item = future_to_file[future]
+                        optional = (item.get('required') is False if fmt == 'curseforge'
+                                    else item.get('env', {}).get('client') == 'optional')
+                        if not optional:
+                            label = item.get('path') or item.get('fileID')
+                            raise RuntimeError(f'Không tải được mod bắt buộc {label}: {dl_err}') from dl_err
                         failed_mods += 1
-                        logger.warning(f"Mod download error: {dl_err}")
+                        ctx.log(f'Bỏ qua mod tùy chọn: {dl_err}', level='warning')
 
                     progress_done = completed_mods + failed_mods
                     ctx.progress(
@@ -588,7 +593,8 @@ def install_modpack_task(
                         f"Đang tải mod: {progress_done}/{total_mods}",
                     )
             finally:
-                pool.shutdown(wait=False, cancel_futures=True)
+                # Workers must finish before closing their session and deleting staging.
+                pool.shutdown(wait=True, cancel_futures=True)
 
         ctx.log(f"✅ Hoàn tất tải mod: {completed_mods} thành công, {failed_mods} bỏ qua/lỗi.")
         ctx.check_cancelled()
@@ -608,15 +614,15 @@ def install_modpack_task(
                     ctx.check_cancelled()
                     target_dst = staging_dir / item.name
                     if item.is_dir():
-                        safe_copytree(item, target_dst, dirs_exist_ok=True)
+                        safe_copytree(item, target_dst, dirs_exist_ok=True).unwrap()
                     else:
-                        safe_copy(item, target_dst)
+                        safe_copy(item, target_dst).unwrap()
                 ctx.log(f"  Đã áp dụng cấu hình từ '{override_name}'")
 
         ctx.check_cancelled()
 
         # 7. Clean temp pack folder before atomic commit
-        safe_rmtree(temp_pack)
+        safe_rmtree(temp_pack).unwrap()
 
         # Verify after overrides, before publishing the staged instance.
         from sidecar.services.repair import check_files
@@ -628,14 +634,13 @@ def install_modpack_task(
 
         # 8. Atomic commit to final directory (RULE 3)
         ctx.log("🚀 Đang hoàn tất cấu hình instance...")
+        inst.game_dir = str(final_dir)
+        safe_write_text(staging_dir / CONFIG_NAME, json.dumps(inst.to_dict(), indent=2, ensure_ascii=False)).unwrap()
+        ctx.check_cancelled()
         if final_dir.exists():
-            safe_rmtree(final_dir).unwrap()
+            raise InstanceError(f"Instance already exists: '{clean_name}'")
         safe_rename(staging_dir, final_dir).unwrap()
         committed = True
-
-        # 9. Save instance.json
-        inst.game_dir = str(final_dir)
-        save_instance(inst)
 
         ctx.log(f"🎉 Instance '{clean_name}' đã được cài đặt thành công và sẵn sàng khởi chạy!")
         return {
@@ -648,12 +653,16 @@ def install_modpack_task(
         if session is not None:
             try:
                 session.close()
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning(f'Closing modpack download session failed: {exc}')
         # Clean up staging dir if install didn't commit
         if not committed and staging_dir.exists():
-            safe_rmtree(staging_dir)
+            result = safe_rmtree(staging_dir)
+            if not result.ok:
+                logger.warning(f'Cannot clean staging directory: {result.error}')
         # Clean up temporary upload zip if requested
         if cleanup_archive and zip_path.exists():
-            safe_delete(zip_path)
+            result = safe_delete(zip_path)
+            if not result.ok:
+                logger.warning(f'Cannot clean uploaded archive: {result.error}')
 

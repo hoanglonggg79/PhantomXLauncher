@@ -56,11 +56,12 @@ def _keyring_available() -> bool:
         import keyring  # noqa: F401
 
         return True
-    except Exception:
+    except ImportError:
         return False
 
 
 def _load_portable_blob() -> Dict[str, Any]:
+    from cryptography.fernet import InvalidToken
     path = _portable_auth_path()
     if not path.is_file():
         return {}
@@ -68,9 +69,8 @@ def _load_portable_blob() -> Dict[str, Any]:
         raw = path.read_bytes()
         decrypted = _portable_fernet().decrypt(raw)
         return json.loads(decrypted.decode("utf-8"))
-    except Exception as e:
-        logger.warning(f"Could not read portable Ely.by credentials: {e}")
-        return {}
+    except (OSError, ValueError, InvalidToken) as e:
+        raise ElybyAuthError('Không đọc được hồ sơ Ely.by trên máy.', status=500) from e
 
 
 def _save_portable_blob(data: Dict[str, Any]) -> None:
@@ -120,8 +120,9 @@ def _clear_keyring_blob() -> None:
     for key in (KEYRING_ACCESS, KEYRING_CLIENT, KEYRING_PROFILE):
         try:
             keyring.delete_password(KEYRING_SERVICE, key)
-        except Exception:
-            pass
+        except keyring.errors.PasswordDeleteError:
+            if keyring.get_password(KEYRING_SERVICE, key) is not None:
+                raise
 
 
 def _load_stored() -> Dict[str, Any]:
@@ -138,11 +139,11 @@ def _load_stored() -> Dict[str, Any]:
 
 def _persist(data: Dict[str, Any]) -> None:
     global _session_cache
-    _session_cache = dict(data)
     if is_portable():
         _save_portable_blob(data)
     else:
         _save_keyring_blob(data)
+    _session_cache = dict(data)
 
 
 def clear_stored_credentials() -> None:
@@ -238,7 +239,7 @@ def login(
     if resp.status_code == 401:
         try:
             err = resp.json()
-        except Exception:
+        except ValueError:
             err = {}
         msg = str(err.get("errorMessage") or err.get("error") or "")
         if "two factor" in msg.lower() or "2fa" in msg.lower():
@@ -259,7 +260,7 @@ def login(
         try:
             err = resp.json()
             detail = err.get("errorMessage") or err.get("error") or resp.text
-        except Exception:
+        except ValueError:
             detail = resp.text or "Đăng nhập thất bại."
         raise ElybyAuthError(str(detail), status=resp.status_code)
 

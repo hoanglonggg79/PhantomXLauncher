@@ -480,7 +480,7 @@ def _fetch_adoptium_asset(major: int) -> Optional[Dict[str, Any]]:
     except urllib.error.URLError as e:
         logger.error(f"Adoptium API request failed: {e}")
         return None
-    except Exception as e:
+    except (OSError, ValueError) as e:
         logger.error(f"Adoptium API unexpected error: {e}")
         return None
 
@@ -529,7 +529,7 @@ def _fetch_mirror_asset(major: int) -> Optional[Dict[str, Any]]:
             )
             with urllib.request.urlopen(req, timeout=DOWNLOAD_CONNECT_TIMEOUT) as resp:
                 html = resp.read().decode("utf-8", "replace")
-        except Exception as e:
+        except (OSError, ValueError) as e:
             logger.debug(f"Adoptium mirror index unavailable: {index_url} ({e})")
             continue
 
@@ -635,7 +635,7 @@ def _download_to_file(
                     ctx.progress(50, 100, f"Downloading… {downloaded // (1024*1024)} MB")
 
     if downloaded == 0:
-        raise RuntimeError("Máy chủ trả về 0 byte")
+        raise OSError("Máy chủ trả về 0 byte")
     return downloaded
 
 
@@ -741,7 +741,10 @@ def download_java(major: int) -> str:
                 downloaded = _download_to_file(url, archive_path, ctx, total_bytes)
                 ctx.log(f"✅ Tải xong từ {label} ({downloaded // (1024*1024)} MB)")
                 break
-            except Exception as e:
+            except TaskCancelled:
+                archive_path.unlink(missing_ok=True)
+                raise
+            except OSError as e:
                 last_error = f"{label}: {e}"
                 logger.warning(f"Java {major} download source failed — {last_error}")
                 ctx.log(f"⚠️ {label} thất bại ({e}) — thử nguồn khác…", level="warning")
@@ -769,7 +772,7 @@ def download_java(major: int) -> str:
 
         try:
             _strip_root_extract(archive_path, dest_dir)
-        except (zipfile.BadZipFile, Exception) as e:
+        except (zipfile.BadZipFile, OSError, EOFError) as e:
             raise RuntimeError(f"Extraction failed: {e}") from e
         finally:
             try:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 import uuid
+import zipfile
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
@@ -10,7 +11,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from sidecar.services import modpack as modpack_svc
-from sidecar.services.instances import validate_name
+from sidecar.services.instances import InstanceError, validate_name
 from sidecar.services.tasks import start_task
 from sidecar.utils import path_resolver
 
@@ -49,7 +50,7 @@ async def upload_modpack(file: UploadFile = File(...)) -> Dict[str, Any]:
         with open(dest_path, "wb") as f:
             while chunk := await file.read(65536):
                 f.write(chunk)
-    except Exception as e:
+    except OSError as e:
         logger.error(f"Failed to write uploaded modpack file: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -58,7 +59,7 @@ async def upload_modpack(file: UploadFile = File(...)) -> Dict[str, Any]:
 
     try:
         info = modpack_svc.inspect_modpack(dest_path)
-    except Exception as e:
+    except (ValueError, zipfile.BadZipFile, KeyError) as e:
         dest_path.unlink(missing_ok=True)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -86,7 +87,7 @@ def install_modpack(payload: ModpackInstallPayload) -> Dict[str, Any]:
     """
     try:
         clean_name = validate_name(payload.name)
-    except Exception as e:
+    except InstanceError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),

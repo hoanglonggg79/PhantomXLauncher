@@ -78,8 +78,8 @@ def configure_logging() -> Path:
     """
     try:
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+    except (AttributeError, OSError, ValueError) as exc:
+        logger.debug(f'Cannot reconfigure stderr: {exc}')
 
     log_file = get_log_file()
 

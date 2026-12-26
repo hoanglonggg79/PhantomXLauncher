@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import threading
+import tempfile
 import time
 from typing import Any, Dict, List, Optional
 import urllib.parse
@@ -194,7 +195,7 @@ def search_modrinth(
         resp = _SESSION.get(url, headers=MODRINTH_HEADERS, params=params, timeout=12)
         resp.raise_for_status()
         data = resp.json()
-    except Exception as e:
+    except requests.RequestException as e:
         logger.error(f"Modrinth search failed: {e}")
         return {"source": "modrinth", "hits": [], "total": 0, "error": str(e)}
 
@@ -248,7 +249,7 @@ def get_modrinth_project(project_id: str) -> Dict[str, Any]:
         resp = _SESSION.get(url, headers=MODRINTH_HEADERS, timeout=12)
         resp.raise_for_status()
         data = resp.json()
-    except Exception as e:
+    except requests.RequestException as e:
         logger.error(f"Modrinth get project {project_id} failed: {e}")
         return {"error": str(e)}
 
@@ -311,9 +312,8 @@ def get_modrinth_versions(
         resp = _SESSION.get(url, headers=MODRINTH_HEADERS, params=params, timeout=12)
         resp.raise_for_status()
         raw_versions = resp.json()
-    except Exception as e:
-        logger.error(f"Modrinth get versions {project_id} failed: {e}")
-        return []
+    except requests.RequestException as e:
+        raise RuntimeError(f'Cannot load Modrinth versions for {project_id}: {e}') from e
 
     results = []
     for v in raw_versions:
@@ -404,7 +404,7 @@ def search_curseforge(
         resp = _SESSION.get(url, headers=curseforge_headers(), params=params, timeout=15)
         resp.raise_for_status()
         data = resp.json()
-    except Exception as e:
+    except requests.RequestException as e:
         # 403 here almost always means the Worker rejected our client token or
         # its own CurseForge API key is dead. It is NOT a client-side problem,
         # so say that instead of returning an empty grid with no explanation.
@@ -485,7 +485,7 @@ def get_curseforge_project(project_id: str) -> Dict[str, Any]:
         resp = _SESSION.get(url, headers=curseforge_headers(), timeout=15)
         resp.raise_for_status()
         data = resp.json().get("data", {})
-    except Exception as e:
+    except requests.RequestException as e:
         logger.error(f"CurseForge get project {project_id} failed: {e}")
         return {"error": str(e)}
 
@@ -555,9 +555,8 @@ def get_curseforge_versions(
         resp = _SESSION.get(url, headers=curseforge_headers(), params=params, timeout=15)
         resp.raise_for_status()
         raw_files = resp.json().get("data", [])
-    except Exception as e:
-        logger.error(f"CurseForge get files {project_id} failed: {e}")
-        return []
+    except requests.RequestException as e:
+        raise RuntimeError(f'Cannot load CurseForge files for {project_id}: {e}') from e
 
     results = []
     for f in raw_files:
@@ -574,7 +573,7 @@ def get_curseforge_versions(
                 )
                 if dl_res.status_code == 200:
                     dl_url = dl_res.json().get("data", "")
-            except Exception as dl_err:
+            except requests.RequestException as dl_err:
                 logger.debug(f"Could not resolve download url for file {file_id}: {dl_err}")
 
         # If still empty, CurseForge CDN standard fallback pattern
@@ -774,10 +773,7 @@ def install_mod_task(
     """
     from sidecar.services import instances as inst_svc
 
-    try:
-        instance = inst_svc.get_instance(instance_name)
-    except Exception:
-        raise ValueError(f"Instance '{instance_name}' does not exist.")
+    instance = inst_svc.get_instance(instance_name)
 
     # Guard: check if instance is running / busy
     if inst_svc.is_running(instance_name):
@@ -815,16 +811,16 @@ def install_mod_task(
         headers["X-PhantomX-Client-Token"] = curseforge_client_token()
 
     resp = _SESSION.get(download_url, headers=headers, stream=True, timeout=(10, 30))
-    resp.raise_for_status()
-
-    total_size = int(resp.headers.get("content-length", 0))
-    temp_file = mods_dir / f"{filename}.part"
+    temp_file = None
 
     downloaded = 0
     chunk_size = 65536
 
     try:
-        with open(temp_file, "wb") as f:
+        resp.raise_for_status()
+        total_size = int(resp.headers.get('content-length', 0))
+        with tempfile.NamedTemporaryFile(dir=mods_dir, suffix='.part', delete=False) as f:
+            temp_file = Path(f.name)
             for chunk in resp.iter_content(chunk_size=chunk_size):
                 ctx.check_cancelled()
                 if chunk:
@@ -839,33 +835,25 @@ def install_mod_task(
                         )
 
         ctx.check_cancelled()
+        if not downloaded or (total_size and not resp.headers.get('Content-Encoding') and downloaded != total_size):
+            raise OSError(f'Incomplete mod download: {filename} ({downloaded}/{total_size} bytes)')
         ctx.progress(100, 100, "Finalizing file…")
 
         # Atomic / Safe replace using safe_file_operation
         def _commit_file():
-            if target_file.exists():
-                target_file.unlink()
             temp_file.replace(target_file)
 
-        res = safe_file_operation(_commit_file)
+        res = safe_file_operation(_commit_file, missing_ok=False)
         if not res.ok:
             raise OSError(f"Failed to move downloaded mod into place: {res.error}")
 
-    except Exception:
-        # Clean up temp file
-        if temp_file.exists():
-            try:
-                temp_file.unlink()
-            except Exception:
-                pass
-        raise
-
-    # Update instance mod count cache
-    try:
-        mod_files = [f for f in mods_dir.iterdir() if f.name.endswith(".jar") or f.name.endswith(".jar.disabled")]
-        instance.mod_count = len(mod_files)
-    except Exception:
-        pass
+    finally:
+        resp.close()
+        try:
+            if temp_file is not None:
+                temp_file.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning(f'Cannot remove {temp_file}: {exc}')
 
     ctx.log(f"Successfully installed '{filename}' ({downloaded // 1024} KB) into '{instance_name}'.")
     logger.info(f"Mod installed: {target_file}")

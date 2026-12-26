@@ -38,8 +38,7 @@ class RedeemRequest(BaseModel):
 
 def _persist_cloud_supporter(result: Dict[str, Any], key_code: str, hwid_hash: str) -> None:
     """Save active Cloudflare D1 supporter status to config.json for session restore."""
-    try:
-        cfg = core_service.load_config_raw()
+    with core_service.edit_config() as cfg:
         existing_supporter = cfg.get("supporter", {})
         theme = existing_supporter.get("theme", "default")
         cfg["supporter"] = {
@@ -52,16 +51,12 @@ def _persist_cloud_supporter(result: Dict[str, Any], key_code: str, hwid_hash: s
             "redeemed_at": result.get("redeemed_at") or datetime.now(timezone.utc).isoformat(),
             "theme": theme,
         }
-        core_service.save_config_raw(cfg)
-        logger.info(f"Cloud supporter badge persisted for discord_id={result.get('discord_id')} key={key_code}")
-    except Exception as e:
-        logger.error(f"Failed to persist supporter status: {e}")
+    logger.info('Cloud supporter badge persisted')
 
 
 def _persist_legacy_supporter(result: Dict[str, Any], token: str) -> None:
     """Save legacy RSA supporter status to config.json."""
-    try:
-        cfg = core_service.load_config_raw()
+    with core_service.edit_config() as cfg:
         existing_supporter = cfg.get("supporter", {})
         theme = existing_supporter.get("theme", "default")
         cfg["supporter"] = {
@@ -73,21 +68,14 @@ def _persist_legacy_supporter(result: Dict[str, Any], token: str) -> None:
             "token": token,
             "theme": theme,
         }
-        core_service.save_config_raw(cfg)
-        logger.info(f"Legacy supporter badge persisted for discord_id={result.get('discord_id')}")
-    except Exception as e:
-        logger.error(f"Failed to persist legacy supporter status: {e}")
+    logger.info('Legacy supporter badge persisted')
 
 
 def _revoke_supporter() -> None:
     """Remove supporter status from config.json."""
-    try:
-        cfg = core_service.load_config_raw()
+    with core_service.edit_config() as cfg:
         cfg.pop("supporter", None)
-        core_service.save_config_raw(cfg)
-        logger.info("Supporter badge revoked and removed from local config")
-    except Exception as e:
-        logger.error(f"Failed to revoke supporter status: {e}")
+    logger.info('Supporter badge removed from local config')
 
 
 # ── Cloudflare Worker Client ──────────────────────────────────────────────────
@@ -135,7 +123,7 @@ def _check_worker_status_online(key_code: str, hwid_hash: str) -> Optional[Dict[
         resp = requests.post(url, json=payload, timeout=3.5)
         if resp.status_code in (200, 403, 404):
             return resp.json()
-    except Exception as e:
+    except (requests.RequestException, ValueError) as e:
         logger.debug(f"Online supporter sync skipped (offline or timeout): {e}")
     return None
 
@@ -161,8 +149,8 @@ def redeem_supporter(body: RedeemRequest) -> Dict[str, Any]:
         profile = elyby_auth.get_public_profile()
         if profile and profile.get("uuid"):
             active_uuid = profile["uuid"]
-    except Exception:
-        pass
+    except OSError as exc:
+        logger.warning(f'Cannot read optional player profile: {exc}')
 
     result = _call_worker_redeem(key, current_hwid, active_uuid)
     if result.get("valid"):
@@ -294,9 +282,8 @@ def get_supporter_status() -> Dict[str, Any]:
             "theme": supporter_data.get("theme", "default"),
         }
 
-    except Exception as e:
-        logger.warning(f"Error reading supporter status: {e}")
-        return {"active": False}
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail='Cannot read supporter status') from exc
 
 
 class ThemeRequest(BaseModel):
@@ -309,17 +296,11 @@ def update_supporter_theme(body: ThemeRequest) -> Dict[str, Any]:
     PUT /api/supporter/theme
     Persist chosen supporter theme in config.json.
     """
-    try:
-        cfg = core_service.load_config_raw()
+    with core_service.edit_config() as cfg:
         supporter_data = cfg.get("supporter", {})
         supporter_data["theme"] = body.theme
         cfg["supporter"] = supporter_data
-        core_service.save_config_raw(cfg)
-        logger.info(f"Supporter theme updated to '{body.theme}'")
-        return {"ok": True, "theme": body.theme}
-    except Exception as e:
-        logger.error(f"Failed to save supporter theme: {e}")
-        raise HTTPException(status_code=500, detail="Failed to save theme")
+    return {"ok": True, "theme": body.theme}
 
 
 @router.delete("/revoke")

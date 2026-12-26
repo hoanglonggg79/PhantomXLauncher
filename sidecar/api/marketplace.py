@@ -7,6 +7,7 @@ from loguru import logger
 from pydantic import BaseModel, Field
 
 from sidecar.services import marketplace
+from sidecar.services.instances import InstanceError
 from sidecar.services.core_service import get_core
 from sidecar.services.tasks import start_task
 
@@ -104,7 +105,7 @@ def get_versions(
     if instance_name and not (mc_version and loader):
         try:
             resolved = marketplace.instance_filters(instance_name)
-        except Exception as e:
+        except InstanceError as e:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Instance '{instance_name}' does not exist: {e}",
@@ -117,18 +118,12 @@ def get_versions(
             logger.info(f"versions {project_id}: instance '{instance_name}' is vanilla, no loader filter")
             return []
 
-    src = source.lower()
-    if src == "curseforge":
-        return marketplace.get_curseforge_versions(
-            project_id=project_id,
-            mc_version=mc_version,
-            loader=loader,
-        )
-    return marketplace.get_modrinth_versions(
-        project_id=project_id,
-        mc_version=mc_version,
-        loader=loader,
-    )
+    fetch = (marketplace.get_curseforge_versions if source.lower() == 'curseforge'
+             else marketplace.get_modrinth_versions)
+    try:
+        return fetch(project_id=project_id, mc_version=mc_version, loader=loader)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.post("/install", status_code=status.HTTP_202_ACCEPTED)
@@ -142,7 +137,7 @@ def install_mod(payload: InstallModPayload) -> Dict[str, Any]:
 
     try:
         instance = inst_svc.get_instance(payload.instance_name)
-    except Exception:
+    except InstanceError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Instance '{payload.instance_name}' does not exist.",

@@ -33,7 +33,7 @@ def _run_powershell_cmd(cmd: str) -> str:
         )
         if proc.returncode == 0:
             return proc.stdout.strip()
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as e:
         logger.debug(f"PowerShell command '{cmd}' failed: {e}")
     return ""
 
@@ -86,7 +86,7 @@ def _get_machine_guid_registry() -> str:
             val, _ = winreg.QueryValueEx(key, "MachineGuid")
             if val and isinstance(val, str):
                 return val.strip()
-    except Exception as e:
+    except OSError as e:
         logger.debug(f"Registry MachineGuid read failed: {e}")
     return ""
 

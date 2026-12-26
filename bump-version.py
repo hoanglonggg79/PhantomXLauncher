@@ -41,8 +41,8 @@ if sys.platform == "win32":
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         if sys.stderr.encoding != "utf-8":
             sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+    except (AttributeError, OSError, ValueError) as exc:
+        print(f'Cannot configure UTF-8 output: {exc}', file=sys.stderr)
 
 ROOT_DIR = Path(__file__).resolve().parent
 
@@ -148,8 +148,8 @@ def tracked_source_files() -> list[Path]:
             capture_output=True, text=True, check=True, cwd=ROOT_DIR,
         ).stdout
         return [ROOT_DIR / line for line in out.splitlines() if line.strip()]
-    except Exception:
-        pass
+    except (OSError, subprocess.CalledProcessError, UnicodeError) as exc:
+        print(f'git ls-files failed, scanning source directories instead: {exc}', file=sys.stderr)
 
     prune = {".git", "node_modules", "Bot", "__pycache__", ".venv", "venv",
              "dist", "dist-ssr", "target", "build", "staging", "PhantomXData",

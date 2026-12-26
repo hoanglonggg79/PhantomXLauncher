@@ -57,7 +57,7 @@ def get_changelog(force_refresh: bool = False) -> Dict[str, Any]:
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             releases_data = json.loads(resp.read().decode("utf-8"))
-    except Exception as e:
+    except (OSError, ValueError) as e:
         logger.warning(f"Could not fetch releases from GitHub: {e}")
         # If cache exists, return it even if expired
         if _cache is not None:
@@ -145,7 +145,7 @@ def check_version_update() -> Dict[str, Any]:
                 latest_tuple = _parse_version_tuple(latest_version)
                 if latest_tuple > current_tuple:
                     has_update = True
-    except Exception as e:
+    except (OSError, ValueError) as e:
         logger.warning(f"Could not check version.txt from GitHub: {e}")
         error = str(e)
 

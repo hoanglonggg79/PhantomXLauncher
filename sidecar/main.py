@@ -86,7 +86,7 @@ def start_parent_watchdog(check_interval: float = 2.5) -> None:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 logger.warning(f"Parent process {parent_pid} no longer accessible. Terminating sidecar.")
                 os._exit(0)
-            except Exception as e:
+            except (psutil.Error, OSError) as e:
                 logger.debug(f"Watchdog check warning: {e}")
 
     t = threading.Thread(target=_watchdog_loop, daemon=True, name="ParentWatchdog")
@@ -124,13 +124,12 @@ def main():
             _mcll_helper._user_agent_cache = "minecraft-launcher-lib/8.0"
         if getattr(_mcll_utils, "_version_cache", None) is None:
             _mcll_utils._version_cache = "8.0"
-    except Exception:
-        pass
+    except ImportError as exc:
+        logger.warning(f'Cannot initialize launcher library compatibility defaults: {exc}')
 
     # Generate secure session token (32 bytes = 64 hex chars)
     SESSION_TOKEN = secrets.token_hex(32)
     session.set_token(SESSION_TOKEN)
-    logger.info(f"Generated session token: {SESSION_TOKEN[:16]}...{SESSION_TOKEN[-8:]}")
 
     PORT = get_free_port()
     logger.info(f"Allocated port: {PORT}")

@@ -30,7 +30,7 @@ def ensure_authlib_injector() -> Path:
     Downloads the latest release from GitHub if missing.
     """
     target = authlib_injector_path()
-    if target.is_file() and target.stat().st_size > 0:
+    if target.is_file() and target.stat().st_size >= 1024:
         return target.resolve()
 
     get_runtimes_dir().mkdir(parents=True, exist_ok=True)
@@ -44,7 +44,7 @@ def ensure_authlib_injector() -> Path:
         )
         meta.raise_for_status()
         release = meta.json()
-    except Exception as e:
+    except requests.RequestException as e:
         raise RuntimeError(f"Could not fetch authlib-injector release info: {e}") from e
 
     download_url = _pick_jar_asset(release)
@@ -55,8 +55,11 @@ def ensure_authlib_injector() -> Path:
     try:
         resp = requests.get(download_url, timeout=120, stream=True)
         resp.raise_for_status()
-        target.write_bytes(resp.content)
-    except Exception as e:
+        content = resp.content
+        if len(content) < 1024:
+            raise RuntimeError('Downloaded authlib-injector.jar looks invalid.')
+        target.write_bytes(content)
+    except OSError as e:
         raise RuntimeError(f"Failed to download authlib-injector.jar: {e}") from e
 
     if not target.is_file() or target.stat().st_size < 1024:

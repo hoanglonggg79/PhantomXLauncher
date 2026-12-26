@@ -108,14 +108,9 @@ class EventBus:
     @staticmethod
     def _deliver(queue: asyncio.Queue, event) -> None:
         """Runs on the event loop. Drops the oldest event when the queue is full."""
-        try:
-            queue.put_nowait(event)
-        except asyncio.QueueFull:
-            try:
-                queue.get_nowait()
-                queue.put_nowait(event)
-            except Exception:
-                pass
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(event)
 
     def _emit(self, task_id: str, event: ProgressEvent | LogEvent | CompleteEvent):
         """

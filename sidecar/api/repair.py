@@ -27,7 +27,7 @@ def verify_integrity(name: str) -> Dict[str, Any]:
         return {"task_id": task_id, "instance": name}
     except InstanceError as e:
         raise _fail(e) from e
-    except Exception as e:
+    except (OSError, RuntimeError) as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Lỗi khởi chạy kiểm tra toàn vẹn: {e}",
@@ -43,7 +43,7 @@ def analyze_crash(name: str) -> Dict[str, Any]:
         return repair.analyze_latest_crash(name)
     except InstanceError as e:
         raise _fail(e) from e
-    except Exception as e:
+    except (OSError, RuntimeError) as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Lỗi khi phân tích crash log: {e}",
@@ -59,7 +59,7 @@ def reset_options(name: str) -> Dict[str, Any]:
         return repair.reset_options(name)
     except InstanceError as e:
         raise _fail(e) from e
-    except Exception as e:
+    except (OSError, RuntimeError) as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Lỗi khi đặt lại options.txt: {e}",
@@ -73,7 +73,7 @@ def clean_cache() -> Dict[str, Any]:
     """
     try:
         return repair.clean_cache()
-    except Exception as e:
+    except OSError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Lỗi dọn dẹp cache: {e}",

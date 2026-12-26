@@ -31,7 +31,7 @@ def _java_status() -> Dict[str, Any]:
     if callable(check_java):
         try:
             return check_java()
-        except Exception as e:
+        except (OSError, subprocess.SubprocessError) as e:
             logger.debug(f"core.check_java() failed, falling back to manager: {e}")
 
     try:
@@ -45,7 +45,7 @@ def _java_status() -> Dict[str, Any]:
             "path": path,
             "major": major,
         }
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError) as e:
         logger.debug(f"Manager java check failed: {e}")
         return {"ok": False, "message": str(e), "path": "", "major": None}
 
@@ -110,7 +110,7 @@ def get_gpu_info() -> str:
             if lines:
                 _gpu_cache = ", ".join(lines)
                 return _gpu_cache
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as e:
         logger.debug(f"PowerShell GPU detection failed: {e}")
 
     registry_names = _gpu_from_registry()
@@ -127,7 +127,7 @@ def get_gpu_info() -> str:
             if lines:
                 _gpu_cache = ", ".join(lines)
                 return _gpu_cache
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as e:
         logger.debug(f"WMIC GPU detection failed: {e}")
 
     return "Unknown GPU"
@@ -143,18 +143,11 @@ def get_system_specs() -> Dict[str, str]:
         if platform.system() == "Windows":
             win_ver = platform.win32_ver()
             os_name = f"Windows {win_ver[0]} (Build {win_ver[1]} {win_ver[2]}) {platform.architecture()[0]}"
-    except Exception:
-        pass
+    except OSError as exc:
+        logger.debug(f'Cannot read Windows build: {exc}')
 
     # CPU
-    cpu_name = platform.processor() or "Unknown CPU"
-    try:
-        # On Windows, processor environment variable often has better model string
-        cpu_env = os.environ.get("PROCESSOR_IDENTIFIER")
-        if cpu_env:
-            cpu_name = cpu_env
-    except Exception:
-        pass
+    cpu_name = os.environ.get('PROCESSOR_IDENTIFIER') or platform.processor() or 'Unknown CPU'
 
     # RAM
     total_ram_gb = round(psutil.virtual_memory().total / (1024 ** 3), 1)
@@ -173,7 +166,7 @@ def get_system_specs() -> Dict[str, str]:
             java_ver_str = java_status.get("message") or "Java detected"
         elif java_status:
             java_ver_str = java_status.get("message", "Invalid Java")
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError) as e:
         logger.debug(f"Could not check Java status: {e}")
 
     return {
@@ -202,8 +195,8 @@ def get_latest_log_info(max_lines: int = 40) -> Tuple[Optional[Path], str]:
         for crash_file in instances_dir.glob("*/crash-reports/crash-*.txt"):
             try:
                 recent_crashes.append((crash_file.stat().st_mtime, crash_file))
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.debug(f'Cannot inspect {crash_file}: {exc}')
         if recent_crashes:
             recent_crashes.sort(key=lambda x: x[0], reverse=True)
             target_log = recent_crashes[0][1]
@@ -217,7 +210,7 @@ def get_latest_log_info(max_lines: int = 40) -> Tuple[Optional[Path], str]:
             lines = f.readlines()
             snippet = "".join(lines[-max_lines:]) if lines else "Empty log file."
             return target_log, snippet
-    except Exception as e:
+    except OSError as e:
         return target_log, f"Could not read log file: {e}"
 
 
@@ -303,7 +296,7 @@ def submit_bug_report(
                     "payload_json": json.dumps(payload, ensure_ascii=False),
                 }
                 resp = requests.post(BUG_REPORT_WORKER_URL, data=data, files=files, timeout=20)
-        except Exception as e:
+        except OSError as e:
             logger.error(f"Error sending multipart bug report: {e}")
             raise RuntimeError(f"Không thể kết nối đến máy chủ báo cáo lỗi: {e}")
     else:
@@ -311,7 +304,7 @@ def submit_bug_report(
         try:
             headers = {"Content-Type": "application/json"}
             resp = requests.post(BUG_REPORT_WORKER_URL, headers=headers, json=payload, timeout=20)
-        except Exception as e:
+        except requests.RequestException as e:
             logger.error(f"Error sending JSON bug report: {e}")
             raise RuntimeError(f"Không thể kết nối đến máy chủ báo cáo lỗi: {e}")
 
@@ -320,11 +313,11 @@ def submit_bug_report(
     if resp.status_code == 200:
         try:
             return resp.json()
-        except Exception:
-            return {"status": "success", "message": "Đã gửi báo cáo lỗi thành công!"}
+        except ValueError as exc:
+            raise RuntimeError('Máy chủ không trả về xác nhận gửi báo cáo hợp lệ.') from exc
     else:
         try:
             err_data = resp.json()
             return {"status": "error", "message": err_data.get("message") or resp.text}
-        except Exception:
+        except ValueError:
             return {"status": "error", "message": f"Máy chủ phản hồi mã lỗi HTTP {resp.status_code}."}

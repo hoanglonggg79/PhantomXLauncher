@@ -95,6 +95,8 @@ def create_app() -> FastAPI:
     """
     FastAPI factory called by Uvicorn.
     """
+    from sidecar.services.core_service import ConfigError
+
     app = FastAPI(
         title="PhantomX Sidecar",
         version="2.0.0",
@@ -102,6 +104,11 @@ def create_app() -> FastAPI:
         redoc_url="/api/redoc",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(ConfigError)
+    async def config_error(request: Request, exc: ConfigError):
+        logger.error(f'{request.url.path}: {exc}')
+        return JSONResponse(status_code=500, content={'detail': str(exc)})
 
     # Registered FIRST so it ends up INSIDE CORSMiddleware: Starlette treats the
     # most recently added middleware as the outermost one. CORS must own the
