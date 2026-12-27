@@ -1,7 +1,6 @@
 import { Cpu, ExternalLink, FolderOpen, HardDrive, ScrollText, Zap } from 'lucide-react'
 
 import { ChangelogSection } from '@/components/about/ChangelogSection'
-import { SupporterSection } from '@/components/about/SupporterSection'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -142,8 +141,6 @@ export function AboutPanel() {
         </Card>
 
         <ChangelogSection />
-
-        <SupporterSection />
       </div>
     </ScrollArea>
   )

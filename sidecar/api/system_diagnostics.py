@@ -66,7 +66,6 @@ class DiscordRpcPayload(BaseModel):
     instance_name: Optional[str] = None
     loader: Optional[str] = None
     mc_version: Optional[str] = None
-    is_supporter: Optional[bool] = None
 
 
 @router.post("/discord_rpc")
@@ -89,7 +88,6 @@ def update_discord_rpc(payload: DiscordRpcPayload) -> Dict[str, Any]:
             instance_name=payload.instance_name,
             loader=payload.loader,
             mc_version=payload.mc_version,
-            is_supporter=payload.is_supporter,
         )
     return {"status": "ok", "rpc_enabled": rpc_enabled}
 

@@ -178,9 +178,6 @@ def _monitor_game(ctx: TaskContext, inst, proc: subprocess.Popen) -> int:
 
     try:
         from sidecar.services.discord_rpc import get_discord_rpc_service
-        from sidecar.services import supporter
-        sup_status = supporter.get_supporter_status()
-        is_sup = bool(sup_status.get("valid", False))
         loader = getattr(inst, "loader", "vanilla") or "vanilla"
         mc_ver = getattr(inst, "version_id", "") or ""
         get_discord_rpc_service().update_presence(
@@ -188,7 +185,6 @@ def _monitor_game(ctx: TaskContext, inst, proc: subprocess.Popen) -> int:
             instance_name=inst.name,
             loader=loader,
             mc_version=mc_ver,
-            is_supporter=is_sup,
         )
     except Exception:
         logger.exception('Discord RPC in_game update failed')

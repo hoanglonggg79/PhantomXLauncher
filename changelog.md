@@ -1,3 +1,7 @@
+1.3.2
++ Removed the Supporter system entirely: key activation, avatar badge, exclusive Cyberpunk Neon/Synthwave themes, Discord RPC supporter badge and the Cloudflare Worker/D1 backend
++ PhantomX is now completely free and open source with no paid tiers or locked features; donations are handled manually outside the launcher and grant no privileges in the app
+
 1.3.1
 + Fixed download and newest sorting on CurseForge and ranked Modrinth popularity by followers
 + Kept snapshots hidden when refreshing the release list fails

@@ -20,8 +20,6 @@ import type {
   Settings,
   SettingsPatch,
   SidecarInfo,
-  SupporterStatus,
-  SupporterVerifyResponse,
   TaskHandle,
   ToggleModPayload,
   ToggleModResponse,
@@ -420,40 +418,6 @@ export const api = {
 
   async setAuthMode(mode: AuthMode): Promise<Settings> {
     const { data } = await getApiClient().put<Settings>('/api/settings', { auth_mode: mode })
-    return data
-  },
-
-  async verifySupporter(token: string): Promise<SupporterVerifyResponse> {
-    const { data } = await getApiClient().post<SupporterVerifyResponse>(
-      '/api/supporter/verify',
-      { token }
-    )
-    return data
-  },
-
-  async redeemSupporter(key: string): Promise<SupporterVerifyResponse> {
-    const { data } = await getApiClient().post<SupporterVerifyResponse>(
-      '/api/supporter/redeem',
-      { key }
-    )
-    return data
-  },
-
-  async getSupporterStatus(): Promise<SupporterStatus> {
-    const { data } = await getApiClient().get<SupporterStatus>('/api/supporter/status')
-    return data
-  },
-
-  async revokeSupporter(): Promise<{ active: boolean; revoked: boolean }> {
-    const { data } = await getApiClient().delete('/api/supporter/revoke')
-    return data
-  },
-
-  async setSupporterTheme(theme: string): Promise<{ ok: boolean; theme: string }> {
-    const { data } = await getApiClient().put<{ ok: boolean; theme: string }>(
-      '/api/supporter/theme',
-      { theme }
-    )
     return data
   },
 

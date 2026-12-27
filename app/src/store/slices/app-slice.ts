@@ -1,7 +1,6 @@
 import { api, describeError, initApiClient } from '@/lib/api'
 import { getSidecarInfo } from '@/lib/sidecar'
 import { useElybyAuthStore } from '@/store/elyby-auth-store'
-import { useSupporterStore } from '@/store/supporter-store'
 import type { AppInfo, SidecarInfo, UpdateCheckResponse } from '@/lib/types'
 import type { AppSliceCreator } from '../store-types'
 import { initialPreferences } from './settings-slice'
@@ -65,7 +64,7 @@ export const createAppSlice: AppSliceCreator<AppSlice> = (set, get) => ({
       set({
         instances,
         ...initialPreferences(settings),
-        startupStep: 'Khôi phục tài khoản Ely.by & huy hiệu Supporter...',
+        startupStep: 'Khôi phục tài khoản Ely.by...',
         startupProgress: 75,
       })
 
@@ -76,8 +75,6 @@ export const createAppSlice: AppSliceCreator<AppSlice> = (set, get) => ({
       void get().refreshJavaStatus().catch(() => undefined)
 
       void useElybyAuthStore.getState().loadProfile()
-
-      void useSupporterStore.getState().loadStatus()
 
       set({
         startupStep: 'Chuẩn bị nhạc nền PhantomX Theme...',
@@ -122,13 +119,11 @@ export const createAppSlice: AppSliceCreator<AppSlice> = (set, get) => ({
   dismissUpdate: () => set({ updateDismissed: true, updateAvailable: null }),
 
   updateDiscordStatus: async (status, instanceName, loader, mcVersion) => {
-    const isSupporter = useSupporterStore.getState().status?.active === true
     void api.updateDiscordRpc({
       status,
       instance_name: instanceName,
       loader,
       mc_version: mcVersion,
-      is_supporter: isSupporter,
     }).catch(() => undefined)
   },
 })

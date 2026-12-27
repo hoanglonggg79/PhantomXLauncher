@@ -1,4 +1,4 @@
-import { Gem, LogOut, RefreshCw, Settings, UserCircle2, Users } from 'lucide-react'
+import { LogOut, RefreshCw, Settings, UserCircle2, Users } from 'lucide-react'
 
 import { ElybyLoginDialog } from '@/components/auth/ElybyLoginDialog'
 import { Badge } from '@/components/ui/badge'
@@ -14,7 +14,6 @@ import type { AuthMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { elybyAvatarUrl, useElybyAuthStore } from '@/store/elyby-auth-store'
 import { useAppStore } from '@/store/app-store'
-import { useSupporterStore } from '@/store/supporter-store'
 
 export function AccountPill() {
   const settings = useAppStore((s) => s.settings)
@@ -27,9 +26,6 @@ export function AccountPill() {
   const logout = useElybyAuthStore((s) => s.logout)
   const refresh = useElybyAuthStore((s) => s.refresh)
   const isLoading = useElybyAuthStore((s) => s.isLoading)
-
-  const supporterStatus = useSupporterStore((s) => s.status)
-  const isSupporter = supporterStatus?.active === true
 
   const authMode = (settings?.auth_mode as AuthMode) || 'offline'
   const isElyby = authMode === 'elyby'
@@ -64,40 +60,14 @@ export function AccountPill() {
             aria-label="Tài khoản"
           >
             {isElyby && profile ? (
-              <div
-                className={cn(
-                  'relative size-7 rounded-full',
-                  isSupporter && 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-black/80'
-                )}
-                style={isSupporter ? { animation: 'supporter-glow 3s ease-in-out infinite' } : undefined}
-                title={isSupporter ? 'PhantomX Supporter' : undefined}
-              >
-                <img
-                  src={elybyAvatarUrl(profile.username, 32)}
-                  alt=""
-                  className="size-7 rounded-full border border-white/10 bg-black/30"
-                />
-                {isSupporter && (
-                  <div className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-emerald-400 border border-black/50 grid place-items-center">
-                    <Gem className="size-2 text-emerald-950" aria-label="Supporter" />
-                  </div>
-                )}
-              </div>
+              <img
+                src={elybyAvatarUrl(profile.username, 32)}
+                alt=""
+                className="size-7 rounded-full border border-white/10 bg-black/30"
+              />
             ) : (
-              <div
-                className={cn(
-                  'relative grid size-7 place-items-center rounded-full border border-white/10 bg-slate-800/80',
-                  isSupporter && 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-black/80'
-                )}
-                style={isSupporter ? { animation: 'supporter-glow 3s ease-in-out infinite' } : undefined}
-                title={isSupporter ? 'PhantomX Supporter' : undefined}
-              >
+              <div className="grid size-7 place-items-center rounded-full border border-white/10 bg-slate-800/80">
                 <UserCircle2 className="size-4 text-muted" />
-                {isSupporter && (
-                  <div className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full bg-emerald-400 border border-black/50 grid place-items-center">
-                    <Gem className="size-2 text-emerald-950" aria-label="Supporter" />
-                  </div>
-                )}
               </div>
             )}
             <span className="max-w-[8rem] truncate text-xs font-medium text-ink">{displayName}</span>

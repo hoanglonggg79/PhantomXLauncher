@@ -123,7 +123,7 @@ def create_app() -> FastAPI:
     async def health():
         return {"status": "ok"}
 
-    from sidecar.api import auth, events, instances, java, marketplace, minecraft, modpack, mods, repair, settings, supporter, system_diagnostics, tasks
+    from sidecar.api import auth, events, instances, java, marketplace, minecraft, modpack, mods, repair, settings, system_diagnostics, tasks
 
     app.include_router(events.router, prefix="/api")
     app.include_router(tasks.router, prefix="/api/tasks")
@@ -137,7 +137,6 @@ def create_app() -> FastAPI:
     app.include_router(system_diagnostics.router, prefix="/api/system")
     app.include_router(repair.router, prefix="/api/repair")
     app.include_router(auth.router, prefix="/api/auth")
-    app.include_router(supporter.router, prefix="/api/supporter")
 
 
     logger.info("FastAPI app created")

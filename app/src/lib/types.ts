@@ -408,28 +408,6 @@ export interface UpdateCheckResponse {
   error?: string | null
 }
 
-export interface SupporterVerifyResponse {
-  valid: boolean
-  badge?: 'supporter'
-  discord_id?: string
-  error?: string
-  key_code?: string
-  revoked?: boolean
-  hwid_mismatch?: boolean
-}
-
-export interface SupporterStatus {
-  active: boolean
-  badge?: 'supporter'
-  discord_id?: string
-  redeemed_at?: string
-  theme?: 'default' | 'cyberpunk' | 'synthwave'
-  key_code?: string
-  revoked?: boolean
-  reason?: string
-  hwid_mismatch?: boolean
-}
-
 export type ModpackFormat = 'curseforge' | 'modrinth' | 'unknown'
 
 export interface ModpackUploadResponse {
@@ -494,7 +472,6 @@ export interface DiscordRpcUpdatePayload {
   instance_name?: string
   loader?: string
   mc_version?: string
-  is_supporter?: boolean
 }
 
 export interface ThemeStatusResponse {

@@ -88,7 +88,6 @@ class DiscordRpcService:
         instance_name: Optional[str] = None,
         loader: Optional[str] = None,
         mc_version: Optional[str] = None,
-        is_supporter: Optional[bool] = None,
     ) -> None:
         if not self._enabled:
             return
@@ -97,7 +96,6 @@ class DiscordRpcService:
             "instance_name": instance_name or "",
             "loader": (loader or "vanilla").lower(),
             "mc_version": mc_version or "",
-            "is_supporter": bool(is_supporter),
             "timestamp": time.time(),
         }
         try:
@@ -129,7 +127,6 @@ class DiscordRpcService:
 
     def _build_payload(self, state: Dict[str, Any]) -> Dict[str, Any]:
         status = state.get("status", "idle")
-        is_supporter = state.get("is_supporter", False)
 
         if status == "in_game":
             inst_name = state.get("instance_name", "Minecraft")
@@ -141,8 +138,8 @@ class DiscordRpcService:
                 self._game_start_time = int(time.time())
 
             large_text = f"Minecraft {mc_ver} ({loader_label})" if mc_ver else f"Minecraft ({loader_label})"
-            small_img = "badge_supporter" if is_supporter else loader_asset
-            small_txt = "PhantomX Supporter" if is_supporter else loader_label
+            small_img = loader_asset
+            small_txt = loader_label
 
             return {
                 "details": "Đang chơi Minecraft",

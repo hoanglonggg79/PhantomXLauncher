@@ -277,8 +277,7 @@ class RepairTests(unittest.TestCase):
               patch.object(paths, 'get_core', return_value=SimpleNamespace(INST_DIR=self.root)),
               patch.object(launcher, 'resolve_launch_version', return_value='fabric-loader-0.18-26.3'),
               patch.object(launcher, 'subprocess', Mock(Popen=Mock(return_value=proc))),
-              patch.object(launcher, '_touch_last_played'), patch.object(launcher, 'serialize'),
-              patch('sidecar.services.supporter.get_supporter_status', return_value={})):
+              patch.object(launcher, '_touch_last_played'), patch.object(launcher, 'serialize')):
             result = launcher._run_game(self.ctx, self.inst, 'player', 4096, '', 'java21')
         java.resolve_java_executable.assert_called_once_with('26.3', 'java21')
         self.assertEqual(manager.return_value.build_command.call_args.args[0], 'fabric-loader-0.18-26.3')
