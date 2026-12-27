@@ -1,4 +1,4 @@
-# PhantomX Minecraft Launcher 1.3.0
+# PhantomX Minecraft Launcher
 
 PhantomX is a Windows desktop launcher for Minecraft: Java Edition. Each instance has its own game files, worlds, settings and mods. Use an offline profile or sign in with Ely.by. Multiplayer access depends on the server's authentication policy.
 
