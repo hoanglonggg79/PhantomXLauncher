@@ -14,8 +14,6 @@ const NAV: { id: Screen; label: string; icon: typeof House }[] = [
 export function Sidebar() {
   const screen = useAppStore((s) => s.screen)
   const setScreen = useAppStore((s) => s.setScreen)
-  const connection = useAppStore((s) => s.connection)
-  const version = useAppStore((s) => s.info?.app_version)
   const running = useAppStore((s) => s.instances.filter((i) => i.running).length)
 
   return (
@@ -61,25 +59,6 @@ export function Sidebar() {
           )
         })}
       </nav>
-
-      <div className="mt-auto px-6 pb-6 text-xs text-muted">
-        <div className="flex items-center gap-2">
-          <span
-            className={cn(
-              'size-1.5 rounded-full',
-              connection === 'ready'
-                ? 'bg-accent'
-                : connection === 'connecting'
-                  ? 'bg-amber-400'
-                  : 'bg-rose-500'
-            )}
-          />
-          <span>
-            {connection === 'ready' ? 'Sẵn sàng' : connection}
-          </span>
-        </div>
-        {version && <div className="mt-1 text-[11px] opacity-80">PhantomX v{version}</div>}
-      </div>
     </aside>
   )
 }

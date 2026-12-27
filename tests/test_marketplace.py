@@ -37,6 +37,7 @@ class MarketplaceTests(unittest.TestCase):
             self.assertEqual(result['offset'], 10)
         cf, mr = self.get.call_args_list
         self.assertEqual(cf.kwargs['params']['classId'], 6)
+        self.assertEqual(cf.kwargs['params']['sortField'], 6)
         self.assertEqual(cf.kwargs['params']['modLoaderType'], 4)
         self.assertIn(['categories:fabric'], json.loads(mr.kwargs['params']['facets']))
 
@@ -50,8 +51,19 @@ class MarketplaceTests(unittest.TestCase):
             self.assertIn('/shader', result['hits'][0]['web_url'])
         cf, mr = self.get.call_args_list
         self.assertEqual(cf.kwargs['params']['classId'], 6552)
+        self.assertEqual(cf.kwargs['params']['sortField'], 6)
         self.assertNotIn('modLoaderType', cf.kwargs['params'])
         self.assertEqual(json.loads(mr.kwargs['params']['facets']), [['project_type:shader']])
+
+    def test_newest_and_popularity_do_not_fall_back_to_default_sort(self):
+        self.get.return_value = response({'data': [], 'hits': []})
+        for source, sort, field, expected in [
+            ('curseforge', 'newest', 'sortField', 11),
+            ('modrinth', 'popularity', 'index', 'follows'),
+        ]:
+            with self.subTest(source=source, sort=sort):
+                marketplace.get_provider(source).search(sort=sort)
+                self.assertEqual(self.get.call_args.kwargs['params'][field], expected)
 
     def test_project_cache_separates_sources_and_can_be_cleared(self):
         self.get.side_effect = [

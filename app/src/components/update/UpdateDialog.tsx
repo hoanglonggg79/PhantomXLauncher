@@ -1,6 +1,5 @@
 import { ExternalLink, Sparkles } from 'lucide-react'
 
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -37,19 +36,9 @@ export function UpdateDialog() {
             <div className="grid size-10 place-items-center rounded-xl border border-accent/40 bg-accent/15 text-accent shadow-[0_0_15px_rgba(16,185,129,0.3)]">
               <Sparkles className="size-5 animate-pulse" />
             </div>
-            <div>
-              <DialogTitle className="text-base font-bold text-ink">
-                Đã có phiên bản mới!
-              </DialogTitle>
-              <div className="flex items-center gap-2 mt-0.5">
-                <Badge variant="accent" className="font-mono text-[11px]">
-                  v{updateInfo.latest_version}
-                </Badge>
-                <span className="text-xs text-muted">
-                  (Hiện tại: v{updateInfo.current_version})
-                </span>
-              </div>
-            </div>
+            <DialogTitle className="text-base font-bold text-ink">
+              Đã có phiên bản mới!
+            </DialogTitle>
           </div>
 
           <DialogDescription className="text-xs text-ink/80 leading-relaxed pt-1">

@@ -23,6 +23,7 @@ export interface Task {
   current: number
   total: number
   running: boolean
+  finishedOrder?: number
   cancelling: boolean
   success: boolean | null
   logs: LogLine[]
@@ -40,6 +41,7 @@ export interface TasksSlice {
 
 export const createTasksSlice: AppSliceCreator<TasksSlice> = (set, get) => {
   let logSeq = 0
+  let finishSeq = 0
 
   const patchTask = (id: string, patch: Partial<Task>) =>
     set((state) => {
@@ -47,7 +49,10 @@ export const createTasksSlice: AppSliceCreator<TasksSlice> = (set, get) => {
       if (!task) return state
       const tasks = { ...state.tasks, [id]: { ...task, ...patch } }
       if (patch.running === false) {
-        const finished = Object.values(tasks).filter((item) => !item.running)
+        tasks[id].finishedOrder = ++finishSeq
+        const finished = Object.values(tasks)
+          .filter((item) => !item.running)
+          .sort((a, b) => (a.finishedOrder ?? 0) - (b.finishedOrder ?? 0))
         let excess = finished.length - MAX_FINISHED_TASKS
         for (const item of finished) {
           if (excess <= 0) break

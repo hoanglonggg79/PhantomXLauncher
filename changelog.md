@@ -1,4 +1,10 @@
 1.3.1
++ Fixed download and newest sorting on CurseForge and ranked Modrinth popularity by followers
++ Kept snapshots hidden when refreshing the release list fails
++ Kept the latest completed tasks by finish order so long-running game sessions retain their logs
++ Isolated Mod Manager uploads, drag state and pending file actions between instances
++ Added new wallpapers and made rotation wait for slow images to decode before starting the next interval
++ Removed the sidebar status footer and moved launcher version numbers exclusively to About
 + Added Shader search on Modrinth and CurseForge with direct links to project download pages, including BSL Shaders
 + Fixed wide mod galleries, long descriptions and filenames overflowing the Marketplace detail dialog
 + Prevented late mod lists and completed changes from overwriting the current instance's Mod Manager

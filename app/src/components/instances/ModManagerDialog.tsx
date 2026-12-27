@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   AlertTriangle,
@@ -142,9 +142,12 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
 }
 
 export function ModManagerDialog() {
+  const instanceName = useAppStore((s) => s.modManagerOpen ? s.modManagerInstance : null)
+  return instanceName ? <ModManagerSession key={instanceName} instanceName={instanceName} /> : null
+}
+
+function ModManagerSession({ instanceName }: { instanceName: string }) {
   const {
-    modManagerOpen,
-    modManagerInstance,
     mods,
     modsLoading,
     closeModManager,
@@ -155,8 +158,6 @@ export function ModManagerDialog() {
     notify,
   } = useAppStore(
     useShallow((s) => ({
-      modManagerOpen: s.modManagerOpen,
-      modManagerInstance: s.modManagerInstance,
       mods: s.mods,
       modsLoading: s.modsLoading,
       closeModManager: s.closeModManager,
@@ -174,16 +175,6 @@ export function ModManagerDialog() {
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-
-  const instanceName = modManagerInstance ?? ''
-
-  useEffect(() => {
-    if (!modManagerOpen) {
-      setSearch('')
-      setFilter('all')
-      setPendingFiles(new Set())
-    }
-  }, [modManagerOpen])
 
   const filtered = useMemo(() => {
     let list = mods
@@ -232,7 +223,7 @@ export function ModManagerDialog() {
 
   const handleFiles = useCallback(
     async (files: FileList | null) => {
-      if (!files || files.length === 0) return
+      if (uploading || !files || files.length === 0) return
       const valid = Array.from(files).filter((f) => f.name.toLowerCase().endsWith('.jar'))
       if (valid.length === 0) {
         notify({ tone: 'error', message: 'Chỉ chấp nhận file .jar' })
@@ -248,11 +239,11 @@ export function ModManagerDialog() {
       if (failed === 0 && valid.length > 0) {
         notify({
           tone: 'success',
-          message: `${valid.length} mod${valid.length > 1 ? 's' : ''} đã được thêm vào`,
+          message: `Đã thêm ${valid.length} mod vào ${instanceName}`,
         })
       }
     },
-    [instanceName, uploadMod, notify]
+    [instanceName, uploadMod, uploading, notify]
   )
 
   const onDragOver = (e: React.DragEvent) => {
@@ -276,7 +267,7 @@ export function ModManagerDialog() {
   ]
 
   return (
-    <Dialog open={modManagerOpen} onOpenChange={(o) => !o && closeModManager()}>
+    <Dialog open onOpenChange={(o) => !o && closeModManager()}>
       <DialogContent
         className="max-w-2xl h-[80vh] flex flex-col gap-0 p-0 overflow-hidden"
         onDragOver={onDragOver}

@@ -18,7 +18,7 @@ Các mục "khóa cứng" (pattern biết trước, sửa chính xác 1 vị tr�
 Sau đó là bước QUÉT TỔNG (sweep): mọi file .py/.ts/.tsx/.js được git track còn
 chứa version cũ (khớp nguyên specific, ví dụ "1.2.1" nhưng không đụng
 "1.2.18") đều được đổi thành version mới. Nhờ vậy các tham chiếu rời rạc —
-fallback getattr trong discord_rpc.py, placeholder trong ConnectionGate.tsx,
+fallback getattr trong discord_rpc.py
 hay chỗ tham chiếu mới thêm sau này — không bao giờ bị bỏ sót, kể cả khi quên
 khai báo vào danh sách trên.
 

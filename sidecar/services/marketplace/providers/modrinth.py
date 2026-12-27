@@ -35,7 +35,7 @@ def search(
     if category:
         facets.append([f"categories:{category.lower()}"])
 
-    index_sort = "downloads"
+    index_sort = "follows" if sort == "popularity" else "downloads"
     if sort in ("relevance", "downloads", "follows", "newest", "updated"):
         index_sort = sort
 

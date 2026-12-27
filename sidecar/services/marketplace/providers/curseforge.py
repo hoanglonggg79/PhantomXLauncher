@@ -68,15 +68,13 @@ def search(
 ) -> Dict[str, Any]:
     url = f"{CURSEFORGE_WORKER_URL}/v1/mods/search"
 
-    sort_field = 2
-    if sort == "downloads":
-        sort_field = 5
-    elif sort == "updated":
-        sort_field = 3
-    elif sort == "name":
-        sort_field = 4
-    elif sort == "popularity":
-        sort_field = 2
+    sort_field = {
+        "popularity": 2,
+        "updated": 3,
+        "name": 4,
+        "downloads": 6,
+        "newest": 11,
+    }.get(sort, 6)
 
     loader_type = CF_LOADER_MAP.get(loader.lower() if loader else "any", 0)
 

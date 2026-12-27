@@ -152,6 +152,16 @@ test('snapshot preference changes while a release-only list is in flight', async
   assert.equal(getState().versionsLoading, false)
 })
 
+test('turning snapshots off keeps only cached releases when refresh fails', async (t) => {
+  const store = storeFor(createVersionsSlice)
+  const release = { id: '1.21', type: 'release' }
+  store.setState({ versions: [release, { id: '24w14a', type: 'snapshot' }] })
+  t.mock.method(api, 'listVersions', async () => { throw new Error('offline') })
+  await store.getState().loadVersions(false)
+  assert.deepEqual(store.getState().versions, [release])
+  assert.equal(store.getState().versionsLoading, false)
+})
+
 test('reconnect attempts do not extend the task heartbeat deadline', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const original = globalThis.EventSource
@@ -204,6 +214,9 @@ test('task history stays bounded without evicting active or focused tasks', (t) 
   assert.equal(tasks.running.running, true)
   assert.equal(tasks['task-0'].success, true)
   assert.equal(Object.keys(getState().tasks).length, 20)
+  assert.equal(getState().tasks.running.success, true)
+  assert.equal(getState().tasks['task-0'].success, true)
+  assert.equal(getState().tasks['task-11'], undefined)
 })
 
 test('terminal SSE wins over a late cancel error and the launcher hides only once', async (t) => {

@@ -20,7 +20,10 @@ export const createVersionsSlice: AppSliceCreator<VersionsSlice> = (set, get) =>
     loadVersions: async (includeSnapshots?: boolean) => {
       const withSnapshots = includeSnapshots ?? Boolean(get().settings?.snapshots)
       const request = ++requestId
-      set({ versionsLoading: true })
+      set((state) => ({
+        versionsLoading: true,
+        versions: withSnapshots ? state.versions : state.versions.filter((v) => v.type === 'release'),
+      }))
       try {
         const data = await api.listVersions(withSnapshots)
         if (request === requestId) set({ versions: data.versions, latestRelease: data.latest_release })

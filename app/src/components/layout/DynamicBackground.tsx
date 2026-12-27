@@ -26,19 +26,17 @@ export function DynamicBackground({ reduce }: { reduce: boolean }) {
   useEffect(() => {
     if (connection !== 'ready') return
     let disposed = false
-    let latest = 0
 
-    async function show(url: string) {
-      const request = ++latest
+    async function show(url: string): Promise<void> {
       const image = new Image()
       image.src = url
       try {
         await image.decode()
       } catch {
-        if (!disposed && request === latest && url !== FALLBACK_URL) void show(FALLBACK_URL)
+        if (!disposed && url !== FALLBACK_URL) await show(FALLBACK_URL)
         return
       }
-      if (disposed || request !== latest) return
+      if (disposed) return
       setLayers((old) => {
         const previous = old[old.length - 1]
         return previous && previous !== url && animate ? [previous, url] : [url]
@@ -69,17 +67,20 @@ export function DynamicBackground({ reduce }: { reduce: boolean }) {
     }
 
     if (indexRef.current >= pool.length) indexRef.current = 0
-    void show(pool[indexRef.current].url)
-
-    if (reduce || pool.length < 2) return () => { disposed = true }
     const intervalMs = Math.min(300, Math.max(5, rotateIntervalSec)) * 1000
-    const timer = setInterval(() => {
-      indexRef.current = (indexRef.current + 1) % pool.length
-      void show(pool[indexRef.current].url)
-    }, intervalMs)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function rotate() {
+      await show(pool[indexRef.current].url)
+      if (disposed || reduce || pool.length < 2) return
+      timer = setTimeout(() => {
+        indexRef.current = (indexRef.current + 1) % pool.length
+        void rotate()
+      }, intervalMs)
+    }
+    void rotate()
     return () => {
       disposed = true
-      clearInterval(timer)
+      clearTimeout(timer)
     }
   }, [connection, effectiveMode, fixed, customVersion, items, animate, reduce, rotateIntervalSec])
 
