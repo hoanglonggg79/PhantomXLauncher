@@ -4,7 +4,7 @@ import asyncio
 import json
 from typing import AsyncGenerator
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from sse_starlette.sse import EventSourceResponse
 from loguru import logger
 
@@ -45,6 +45,8 @@ async def stream_task_events(task_id: str):
     """
     bus = get_event_bus()
     queue = bus.subscribe(task_id)
+    if queue is None:
+        raise HTTPException(status_code=404, detail="Unknown or expired task")
 
     logger.info(f"SSE client connected for task {task_id}")
 
@@ -97,7 +99,7 @@ async def stream_task_events(task_id: str):
             logger.info(f"SSE stream cancelled for task {task_id}")
 
         finally:
-            bus.unsubscribe(task_id)
+            bus.unsubscribe(task_id, queue)
             logger.info(f"SSE client disconnected for task {task_id}")
 
     return EventSourceResponse(event_generator())

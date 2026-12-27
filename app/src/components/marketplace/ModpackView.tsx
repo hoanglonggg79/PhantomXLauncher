@@ -245,7 +245,7 @@ export function ModpackView() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-lg border border-border/50 bg-surface-muted/40">
               <div className="space-y-0.5">
                 <span className="text-[10px] uppercase font-semibold text-muted tracking-wider">
-                  Minecraft Version
+                  Phiên bản Minecraft
                 </span>
                 <p className="text-sm font-bold text-accent">
                   {modpackUploadedFile.mc_version || 'Tự động'}

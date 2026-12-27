@@ -12,19 +12,19 @@ export function plainText(value?: string | null): string {
 }
 
 export function formatDate(iso?: string | null): string {
-  if (!iso) return 'Never played'
+  if (!iso) return 'Chưa chơi'
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return 'Never played'
+  if (Number.isNaN(d.getTime())) return 'Chưa chơi'
 
   const diff = Date.now() - d.getTime()
   const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'Just now'
-  if (mins < 60) return `${mins}m ago`
+  if (mins < 1) return 'Vừa xong'
+  if (mins < 60) return `${mins} phút trước`
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h ago`
+  if (hours < 24) return `${hours} giờ trước`
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}d ago`
-  return d.toLocaleDateString()
+  if (days < 30) return `${days} ngày trước`
+  return d.toLocaleDateString('vi-VN')
 }
 
 export function formatLoader(loader: string): string {

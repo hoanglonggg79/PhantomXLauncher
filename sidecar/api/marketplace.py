@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
@@ -35,13 +35,15 @@ def search_mods(
     sort: str = Query(default="downloads", description="Sort parameter"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
+    project_type: Literal['mod', 'shader'] = 'mod',
 ) -> Dict[str, Any]:
     """
-    Search mods on Modrinth or CurseForge.
+    Search mods or shaders on Modrinth or CurseForge.
     All CurseForge requests are safely proxied through the Python Sidecar to preserve secrets.
     """
     return marketplace.get_provider(source).search(
         query=q,
+        project_type=project_type,
         mc_version=mc_version,
         loader=loader,
         category=category,

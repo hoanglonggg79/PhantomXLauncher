@@ -149,13 +149,13 @@ function ReleaseCard({
 
           {release.is_current && (
             <Badge variant="accent" className="text-[10px] h-4.5">
-              Current Version
+              Phiên bản hiện tại
             </Badge>
           )}
 
           {release.prerelease && (
             <Badge variant="warn" className="text-[10px] h-4.5">
-              Pre-release
+              Bản thử nghiệm
             </Badge>
           )}
 
@@ -228,7 +228,7 @@ export function ChangelogSection() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <History className="size-4 text-neon" />
-            <CardTitle>Changelog & Updates</CardTitle>
+            <CardTitle>Lịch sử cập nhật</CardTitle>
           </div>
 
           <div className="flex items-center gap-2">
@@ -238,7 +238,7 @@ export function ChangelogSection() {
               className="size-7 text-muted hover:text-ink"
               disabled={loading}
               onClick={() => void fetchChangelog(true)}
-              aria-label="Refresh changelog"
+              aria-label="Tải lại lịch sử cập nhật"
               id="btn-refresh-changelog"
             >
               <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -251,7 +251,7 @@ export function ChangelogSection() {
                 className="h-7 text-xs gap-1.5"
                 onClick={() => void openExternalUrl(`${data.repo_url}/releases`)}
               >
-                <span>Releases</span>
+                <span>Các bản phát hành</span>
                 <ExternalLink className="size-3" />
               </Button>
             )}
@@ -284,7 +284,7 @@ export function ChangelogSection() {
                 void openExternalUrl(`${data.repo_url}/releases/tag/${data.latest_version}`)
               }
             >
-              <span>Get v{data.latest_version}</span>
+              <span>Tải v{data.latest_version}</span>
               <ExternalLink className="size-3" />
             </Button>
           </div>
@@ -303,7 +303,7 @@ export function ChangelogSection() {
               className="h-6 text-[10px]"
               onClick={() => void fetchChangelog(true)}
             >
-              Retry
+              Thử lại
             </Button>
           </div>
         )}

@@ -14,6 +14,14 @@ const LEVEL_CLASS: Record<string, string> = {
   success: 'text-accent',
 }
 
+const STATUS: Record<string, string> = {
+  Finished: 'Hoàn tất', Cancelled: 'Đã hủy', Failed: 'Thất bại', Disconnected: 'Mất kết nối',
+  'Cancelling…': 'Đang hủy…', 'Starting game': 'Đang khởi chạy game',
+  'Preparing install': 'Đang chuẩn bị cài đặt', 'Repairing install': 'Đang sửa bản cài đặt',
+  'Building launch command': 'Đang tạo lệnh khởi chạy', 'Starting game process': 'Đang mở Minecraft',
+  'Game running': 'Minecraft đang chạy', 'Game exited': 'Đã thoát Minecraft',
+}
+
 export function TaskConsole() {
   const tasks = useAppStore((s) => s.tasks)
   const focusedTaskId = useAppStore((s) => s.focusedTaskId)
@@ -31,7 +39,7 @@ export function TaskConsole() {
     const el = streamRef.current
     if (!el || !pinnedRef.current) return
     el.scrollTop = el.scrollHeight
-  }, [task?.logs.length, open])
+  }, [task?.logs, open])
 
   if (!open || !task) return null
 
@@ -58,7 +66,7 @@ export function TaskConsole() {
           <div className="min-w-0">
             <div className="truncate text-xs font-medium">
               {task.instanceName}
-              <span className="text-muted"> · {task.label}</span>
+              <span className="text-muted"> · {STATUS[task.label] ?? task.label}</span>
             </div>
           </div>
 
@@ -97,14 +105,14 @@ export function TaskConsole() {
                 ) : (
                   <Ban />
                 )}
-                {task.cancelling ? 'Cancelling…' : 'Cancel Task'}
+                {task.cancelling ? 'Đang hủy…' : 'Hủy tác vụ'}
               </Button>
             )}
             <Button
               variant="ghost"
               size="icon-sm"
               onClick={() => setConsoleOpen(false)}
-              aria-label="Collapse console"
+              aria-label="Thu gọn Console"
             >
               <ChevronDown className="size-4" />
             </Button>
@@ -128,7 +136,7 @@ export function TaskConsole() {
             className="h-44 overflow-y-auto rounded-xl border border-white/10 bg-[#050811] p-3 font-mono text-[11px] leading-relaxed"
           >
             {task.logs.length === 0 ? (
-              <p className="text-muted/60">Waiting for output…</p>
+              <p className="text-muted/60">Đang chờ log…</p>
             ) : (
               task.logs.map((line) => (
                 <div

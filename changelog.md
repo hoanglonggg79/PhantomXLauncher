@@ -1,3 +1,16 @@
+1.3.1
++ Added Shader search on Modrinth and CurseForge with direct links to project download pages, including BSL Shaders
++ Fixed wide mod galleries, long descriptions and filenames overflowing the Marketplace detail dialog
++ Prevented late mod lists and completed changes from overwriting the current instance's Mod Manager
++ Replayed completed tasks for two minutes after SSE disconnects and fixed reconnect attempts postponing timeouts indefinitely
++ Prevented stale polls from undoing instance creation or removal, preserved Quick Play selection on rename and kept edit drafts during refresh
++ Reset permanent deletion on every dialog opening and clarified which files are kept or removed
++ Fixed snapshot filters changing during version downloads and cleared unavailable version selections
++ Limited completed task history to 20 entries while preserving active tasks and the focused console
++ Fixed wallpaper fallback, rotation order during slow decoding and WebP response types
++ Localized launcher controls and notifications into Vietnamese while keeping technical terms and diagnostic logs in English
++ Added regression tests for task reconnection, mod management, instance state, snapshots and shader queries; run frontend tests before packaging
+
 1.3.0
 + Kept interrupted instance deletions visible for retry and rejected stale jobs after an instance was replaced or its loader changed
 + Fixed copied instances editing the original folder and rejected reserved Windows names and trailing dots

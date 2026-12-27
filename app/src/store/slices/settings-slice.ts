@@ -34,7 +34,7 @@ export const createSettingsSlice: AppSliceCreator<SettingsSlice> = (set, get) =>
   saveSettings: async (patch) => {
     try {
       const settings = await api.writeSettings(patch)
-      set({ settings, notice: { tone: 'success', message: 'Settings saved' } })
+      set({ settings, notice: { tone: 'success', message: 'Đã lưu cài đặt' } })
       if (patch.java_path !== undefined) {
         void get().refreshJavaStatus().catch(() => undefined)
       }

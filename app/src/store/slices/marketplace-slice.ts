@@ -8,6 +8,7 @@ import type {
 import type { AppSliceCreator } from '../store-types'
 
 export interface MarketplaceSlice {
+  marketplaceType: 'mod' | 'shader'
   marketplaceSource: MarketplaceSource
   marketplaceSearchQuery: string
   marketplaceMcVersion: string
@@ -27,6 +28,7 @@ export interface MarketplaceSlice {
   setMarketplaceFilters: (
     filters: Partial<{
       query: string
+      projectType: 'mod' | 'shader'
       mcVersion: string
       loader: string
       category: string
@@ -82,6 +84,7 @@ export const createMarketplaceSlice: AppSliceCreator<MarketplaceSlice> = (set, g
 
   return {
     marketplaceSource: 'modrinth',
+    marketplaceType: 'mod',
     marketplaceSearchQuery: '',
     marketplaceMcVersion: '',
     marketplaceLoader: '',
@@ -104,6 +107,7 @@ export const createMarketplaceSlice: AppSliceCreator<MarketplaceSlice> = (set, g
 
     setMarketplaceFilters: (filters) => {
       set((state) => ({
+        marketplaceType: filters.projectType ?? state.marketplaceType,
         marketplaceSearchQuery:
           filters.query !== undefined ? filters.query : state.marketplaceSearchQuery,
         marketplaceMcVersion:
@@ -118,13 +122,14 @@ export const createMarketplaceSlice: AppSliceCreator<MarketplaceSlice> = (set, g
     searchMarketplace: async () => {
       const request = ++searchRequest
       const state = get()
-      set({ marketplaceLoading: true })
+      set({ marketplaceLoading: true, marketplaceHits: [], marketplaceTotal: 0 })
       try {
         const res = await api.marketplaceSearch({
           q: state.marketplaceSearchQuery,
           source: state.marketplaceSource,
           mc_version: state.marketplaceMcVersion,
-          loader: state.marketplaceLoader,
+          project_type: state.marketplaceType,
+          loader: state.marketplaceType === 'mod' ? state.marketplaceLoader : '',
           category: state.marketplaceCategory,
           sort: state.marketplaceSort,
           page: 1,
@@ -232,7 +237,7 @@ export const createMarketplaceSlice: AppSliceCreator<MarketplaceSlice> = (set, g
           handle.task_id,
           'mod_install',
           payload.instanceName,
-          `Installing ${payload.projectTitle || payload.filename}…`
+          `Đang cài ${payload.projectTitle || payload.filename}…`
         )
         return true
       } catch (error) {

@@ -6,6 +6,7 @@ import type { AppSliceCreator } from '../store-types'
 export type TaskKind = 'install' | 'launch' | 'clone' | 'delete' | 'java_install' | 'mod_install' | 'modpack_install' | 'repair'
 
 const MAX_LOG_LINES = 600
+const MAX_FINISHED_TASKS = 20
 
 export interface LogLine {
   id: number
@@ -44,7 +45,18 @@ export const createTasksSlice: AppSliceCreator<TasksSlice> = (set, get) => {
     set((state) => {
       const task = state.tasks[id]
       if (!task) return state
-      return { tasks: { ...state.tasks, [id]: { ...task, ...patch } } }
+      const tasks = { ...state.tasks, [id]: { ...task, ...patch } }
+      if (patch.running === false) {
+        const finished = Object.values(tasks).filter((item) => !item.running)
+        let excess = finished.length - MAX_FINISHED_TASKS
+        for (const item of finished) {
+          if (excess <= 0) break
+          if (item.id === state.focusedTaskId) continue
+          delete tasks[item.id]
+          excess--
+        }
+      }
+      return { tasks }
     })
 
   const appendLog = (id: string, level: string, message: string, timestamp: string) =>

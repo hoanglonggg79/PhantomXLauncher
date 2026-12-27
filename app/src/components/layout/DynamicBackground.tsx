@@ -26,16 +26,19 @@ export function DynamicBackground({ reduce }: { reduce: boolean }) {
   useEffect(() => {
     if (connection !== 'ready') return
     let disposed = false
+    let latest = 0
 
     async function show(url: string) {
+      const request = ++latest
       const image = new Image()
       image.src = url
       try {
         await image.decode()
       } catch {
+        if (!disposed && request === latest && url !== FALLBACK_URL) void show(FALLBACK_URL)
         return
       }
-      if (disposed) return
+      if (disposed || request !== latest) return
       setLayers((old) => {
         const previous = old[old.length - 1]
         return previous && previous !== url && animate ? [previous, url] : [url]

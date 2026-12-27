@@ -43,7 +43,7 @@ export function EditInstanceDialog({
       setName(instance.name)
       setNotes(instance.notes || '')
     }
-  }, [open, instance])
+  }, [open, instance.name, instance.notes])
 
   const nameError = useMemo(() => {
     const clean = name.trim()
@@ -96,7 +96,7 @@ export function EditInstanceDialog({
                 id="edit-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Instance name…"
+                placeholder="Tên instance…"
                 maxLength={64}
               />
               {nameError && (
@@ -128,7 +128,7 @@ export function EditInstanceDialog({
               disabled={submitting}
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              Hủy
             </Button>
             <Button
               type="submit"
@@ -137,7 +137,7 @@ export function EditInstanceDialog({
               disabled={!!nameError || !hasChanges || submitting}
             >
               {submitting && <Loader2 className="size-3.5 animate-spin" />}
-              {submitting ? 'Saving…' : 'Save Changes'}
+              {submitting ? 'Đang lưu…' : 'Lưu thay đổi'}
             </Button>
           </DialogFooter>
         </form>

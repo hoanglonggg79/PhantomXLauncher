@@ -32,7 +32,7 @@ def _stage(major: int, work: Path, ctx: TaskContext) -> tuple[Path, JavaInfo]:
     for index, source in enumerate(sources, 1):
         staged = work / f'candidate-{index}'
         ctx.mark_stage(f'download Java {major}: {source.label}')
-        ctx.log(f'Nguồn {index}/{len(sources)}: {source.label}')
+        ctx.log(f'Source {index}/{len(sources)}: {source.label}')
         ctx.progress(5, 100, f'Downloading Java {major}…')
         try:
             download_archive(source, archive, ctx)

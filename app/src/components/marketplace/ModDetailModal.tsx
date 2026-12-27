@@ -25,7 +25,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { openExternalUrl } from '@/lib/sidecar'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MarketplaceGalleryImage } from '@/lib/types'
 import { cn, plainText } from '@/lib/utils'
@@ -128,14 +127,14 @@ export function ModDetailModal() {
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="max-h-[90vh] max-w-4xl border-white/10 bg-slate-950/95 p-0 text-ink shadow-2xl backdrop-blur-2xl">
+        <DialogContent className="max-h-[90vh] max-w-4xl grid-cols-1 overflow-hidden border-white/10 bg-slate-950/95 p-0 text-ink shadow-2xl backdrop-blur-2xl">
           {loading || !project ? (
             <div className="flex h-96 flex-col items-center justify-center gap-3">
               <Loader2 className="size-8 animate-spin text-accent" />
               <p className="text-xs text-muted">Đang tải thông tin chi tiết Mod…</p>
             </div>
           ) : (
-            <div className="flex max-h-[90vh] flex-col">
+            <div className="flex max-h-[90vh] min-w-0 flex-col [overflow-wrap:anywhere]">
               <DialogHeader className="border-b border-white/10 p-6 pb-4">
                 <div className="flex items-start gap-4">
                   <div className="group relative size-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 p-1">
@@ -212,7 +211,7 @@ export function ModDetailModal() {
                 </div>
               </DialogHeader>
 
-              <ScrollArea className="flex-1 p-6">
+              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6">
                 <div className="space-y-6">
                   {images.length > 0 && (
                     <div className="space-y-2">
@@ -222,7 +221,7 @@ export function ModDetailModal() {
                           Hình ảnh & Screenshots ({images.length})
                         </h4>
                         <span className="text-[11px] text-muted">
-                          Click để phóng to ảnh
+                          Nhấn để phóng to ảnh
                         </span>
                       </div>
 
@@ -400,10 +399,10 @@ export function ModDetailModal() {
                     </div>
                   )}
                 </div>
-              </ScrollArea>
+              </div>
 
-              <div className="flex items-center justify-between border-t border-white/10 bg-slate-950 p-4 px-6">
-                <div className="text-xs text-muted">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/10 bg-slate-950 p-4 px-6">
+                <div className="min-w-0 truncate text-xs text-muted" title={targetFile?.filename}>
                   {targetFile ? (
                     <span>
                       File: <strong className="text-ink">{targetFile.filename}</strong> ({(targetFile.size / (1024 * 1024)).toFixed(2)} MB)

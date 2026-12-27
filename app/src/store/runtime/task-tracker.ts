@@ -68,8 +68,9 @@ export function createTaskTracker(
           success: false,
           label: 'Disconnected',
         })
-        get().notify({ tone: 'error', message })
+        get().notify({ tone: 'error', message: 'Mất kết nối với tác vụ. Xem chi tiết trong Console.' })
         effects.onError()
+        void get().refreshInstances()
         syncPolling()
       },
     })

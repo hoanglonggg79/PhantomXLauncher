@@ -30,10 +30,10 @@ def _app_version() -> str:
     try:
         from sidecar.services.core_service import get_core
 
-        return str(getattr(get_core(), "APP_VERSION", "1.3.0"))
+        return str(getattr(get_core(), "APP_VERSION", "1.3.1"))
     except (ImportError, OSError) as exc:
         logger.warning(f'Discord using fallback app version: {exc}')
-        return "1.3.0"
+        return "1.3.1"
 
 
 class DiscordRpcService:

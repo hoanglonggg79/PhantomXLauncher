@@ -68,8 +68,10 @@ export function CreateInstanceDialog() {
   }, [open, snapshots, loadVersions])
 
   useEffect(() => {
-    if (!version && latestRelease) setVersion(latestRelease)
-  }, [latestRelease, version])
+    if (open && !versionsLoading && !versions.some((v) => v.id === version)) {
+      setVersion(versions.find((v) => v.id === latestRelease)?.id ?? versions[0]?.id ?? '')
+    }
+  }, [open, versionsLoading, versions, latestRelease, version])
 
   useEffect(() => {
     setLoaderVersion(AUTO)
@@ -93,8 +95,8 @@ export function CreateInstanceDialog() {
   const nameError = useMemo(() => {
     const clean = name.trim()
     if (!clean) return ''
-    if (!NAME_RE.test(clean)) return 'Letters, digits, space, dot, dash or underscore only'
-    if (existing.includes(clean)) return 'An instance with that name already exists'
+    if (!NAME_RE.test(clean)) return 'Chỉ dùng chữ cái không dấu, số, khoảng trắng, dấu chấm, gạch ngang hoặc gạch dưới'
+    if (existing.includes(clean)) return 'Tên instance này đã được sử dụng'
     return ''
   }, [name, existing])
 
@@ -107,6 +109,7 @@ export function CreateInstanceDialog() {
     !!name.trim() &&
     !nameError &&
     !!version &&
+    !versionsLoading && versions.some((v) => v.id === version) &&
     !submitting &&
     (!needsExplicitLoader || !!resolvedLoaderVersion)
 
@@ -149,20 +152,20 @@ export function CreateInstanceDialog() {
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Create instance</DialogTitle>
+          <DialogTitle>Tạo instance</DialogTitle>
           <DialogDescription>
-            Files are downloaded into its own folder under the PhantomX data directory.
+            Mỗi instance có một thư mục riêng trong thư mục dữ liệu của PhantomX.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="instance-name">Name</Label>
+            <Label htmlFor="instance-name">Tên instance</Label>
             <Input
               id="instance-name"
               value={name}
               autoFocus
-              placeholder="My survival world"
+              placeholder="Survival 1.21"
               onChange={(e) => setName(e.target.value)}
             />
             {nameError && <p className="text-xs text-rose-300">{nameError}</p>}
@@ -170,12 +173,12 @@ export function CreateInstanceDialog() {
 
           <div className="grid gap-1.5">
             <div className="flex items-center justify-between">
-              <Label htmlFor="instance-version">Minecraft version</Label>
+              <Label htmlFor="instance-version">Phiên bản Minecraft</Label>
               <label className="flex items-center gap-2 text-[11px] text-muted normal-case">
                 <Switch
                   checked={snapshots}
                   onCheckedChange={(v) => setSnapshots(v)}
-                  aria-label="Include snapshots"
+                  aria-label="Hiển thị snapshot"
                 />
                 Snapshots
               </label>
@@ -183,7 +186,7 @@ export function CreateInstanceDialog() {
             <Select value={version} onValueChange={setVersion} disabled={versionsLoading}>
               <SelectTrigger id="instance-version">
                 <SelectValue
-                  placeholder={versionsLoading ? 'Loading versions…' : 'Select a version'}
+                  placeholder={versionsLoading ? 'Đang tải phiên bản…' : 'Chọn phiên bản'}
                 />
               </SelectTrigger>
               <SelectContent>
@@ -219,7 +222,7 @@ export function CreateInstanceDialog() {
 
             <div className="grid gap-1.5">
               <Label htmlFor="loader-version">
-                Loader build{needsExplicitLoader ? ' *' : ''}
+                Bản build của loader{needsExplicitLoader ? ' *' : ''}
               </Label>
               {loader === 'vanilla' ? (
                 <Input id="loader-version" value="—" disabled />
@@ -227,7 +230,7 @@ export function CreateInstanceDialog() {
                 <Input
                   id="loader-version"
                   value={loaderVersion === AUTO ? '' : loaderVersion}
-                  placeholder={needsExplicitLoader ? '21.1.72' : 'latest'}
+                  placeholder={needsExplicitLoader ? '21.1.72' : 'Mới nhất'}
                   onChange={(e) => setLoaderVersion(e.target.value || AUTO)}
                 />
               ) : (
@@ -237,10 +240,10 @@ export function CreateInstanceDialog() {
                   disabled={loaderBusy}
                 >
                   <SelectTrigger id="loader-version">
-                    <SelectValue placeholder={loaderBusy ? 'Loading…' : 'Latest'} />
+                    <SelectValue placeholder={loaderBusy ? 'Đang tải…' : 'Mới nhất'} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={AUTO}>Latest / auto</SelectItem>
+                    <SelectItem value={AUTO}>Mới nhất / tự động</SelectItem>
                     {loaderList.map((v) => (
                       <SelectItem key={v} value={v}>
                         {v}
@@ -254,18 +257,18 @@ export function CreateInstanceDialog() {
 
           {needsExplicitLoader && (
             <p className="text-xs text-amber-300/80">
-              NeoForge needs an explicit build number — the installer has no index to pick from.
+              Hãy nhập số build cụ thể của NeoForge. Trình cài đặt không thể tự chọn phiên bản.
             </p>
           )}
         </div>
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
-            Cancel
+            Hủy
           </Button>
           <Button variant="play" disabled={!canSubmit} onClick={() => void submit()}>
             {submitting && <Loader2 className="size-4 animate-spin" />}
-            Create &amp; install
+            Tạo và cài đặt
           </Button>
         </DialogFooter>
       </DialogContent>

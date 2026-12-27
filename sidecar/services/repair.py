@@ -143,7 +143,7 @@ def _version(ctx, path, version, deep):
     except (requests.RequestException, ValueError, KeyError, StopIteration) as exc:
         if not valid(data):
             raise RuntimeError(f'Không thể lấy thông tin Minecraft {version} từ Mojang.') from exc
-        ctx.log('Không lấy được manifest Mojang, dùng thông tin phiên bản cục bộ.', level='warning')
+        ctx.log('Mojang manifest unavailable; using local version metadata.', level='warning')
         return data, 0
     if valid(data) and _healthy(path, info, True):
         return data, 0
@@ -171,10 +171,10 @@ def check_files(ctx: TaskContext, inst, *, deep: bool = False) -> Dict[str, Any]
         try:
             marker.touch()
         except OSError as exc:
-            logger.error(f'Không thể đánh dấu cài đặt chưa hoàn tất: {exc}')
+            logger.error(f'Could not mark installation as incomplete: {exc}')
         raise
     marker.unlink(missing_ok=True)
-    ctx.log(f"Kiểm tra hoàn tất trong {result['elapsed']}s. Đã khôi phục {result['restored']} file.")
+    ctx.log(f"Verification completed in {result['elapsed']}s. Restored {result['restored']} files.")
     return result
 
 
@@ -183,7 +183,7 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
     game_dir = Path(inst.game_dir)
     mc_ver = inst.version_id
 
-    ctx.log(f"Bắt đầu kiểm tra toàn vẹn cho '{inst.name}' (phiên bản: {mc_ver})")
+    ctx.log(f"Verifying '{inst.name}' (Minecraft {mc_ver})")
     ctx.mark_stage('Kiểm tra file Minecraft')
     if deep:
         ctx.progress(1, 4, 'Kiểm tra phiên bản Minecraft...')
@@ -266,7 +266,7 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
     for path, artifact in seen_libs.items():
         scan(path, artifact, 'libs')
     if loader_libs:
-        ctx.log(f"Đã kiểm tra {summary['scanned_loader_libs']} thư viện của {launch_id}.")
+        ctx.log(f"Checked {summary['scanned_loader_libs']} libraries for {launch_id}.")
 
     if deep:
         ctx.progress(2, 4, 'Kiểm tra tài nguyên...')
@@ -297,7 +297,7 @@ def _check_files(ctx: TaskContext, inst, *, deep: bool) -> Dict[str, Any]:
         scan(_child(game_dir / 'assets' / 'log_configs', log_config['id']), log_config, 'assets')
 
     if pending:
-        ctx.log(f'Cần khôi phục {len(pending)} file Minecraft.')
+        ctx.log(f'Restoring {len(pending)} Minecraft files.')
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
             futures = {pool.submit(_restore, ctx, path, meta): kind for path, (meta, kind) in pending.items()}
             try:

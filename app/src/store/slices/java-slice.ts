@@ -36,7 +36,7 @@ export const createJavaSlice: AppSliceCreator<JavaSlice> = (set, get) => ({
   installJava: async (major) => {
     try {
       const handle = await api.installJava(major)
-      get().trackTask(handle.task_id, 'java_install', `Java ${major}`, `Downloading Java ${major}…`)
+      get().trackTask(handle.task_id, 'java_install', `Java ${major}`, `Đang tải Java ${major}…`)
       return true
     } catch (error) {
       get().notify({ tone: 'error', message: describeError(error) })

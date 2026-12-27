@@ -18,9 +18,9 @@ const SOURCE_LABEL: Record<JavaSource, string> = {
   env_java_home: 'JAVA_HOME',
   system_path: 'System PATH',
   registry: 'Registry',
-  system: 'System',
+  system: 'Hệ thống',
   phantomx: 'PhantomX',
-  manual: 'Manual',
+  manual: 'Thủ công',
 }
 
 const SOURCE_VARIANT: Record<JavaSource, 'neon' | 'accent' | 'muted'> = {
@@ -66,7 +66,7 @@ function JreRow({ install }: { install: JavaInstall }) {
           </p>
           {isActive && (
             <Badge variant="accent" className="h-4 px-1.5 py-0 text-[9px] font-semibold">
-              Active
+              Đang dùng
             </Badge>
           )}
         </div>
@@ -87,7 +87,7 @@ function JreRow({ install }: { install: JavaInstall }) {
             <TooltipTrigger asChild>
               <ShieldCheck className="size-3.5 text-accent" />
             </TooltipTrigger>
-            <TooltipContent>Managed by PhantomX</TooltipContent>
+            <TooltipContent>Do PhantomX quản lý</TooltipContent>
           </Tooltip>
         )}
         {!isActive && (
@@ -97,7 +97,7 @@ function JreRow({ install }: { install: JavaInstall }) {
             className="h-6 px-2 text-[10px] text-muted hover:bg-accent/10 hover:text-accent"
             onClick={() => void saveSettings({ java_path: install.path })}
           >
-            Select
+            Chọn
           </Button>
         )}
       </div>
@@ -115,7 +115,7 @@ function DownloadButton({ major }: { major: (typeof REQUIRED_MAJORS)[number] }) 
     (t) => t.running && t.kind === 'java_install' && t.instanceName === `Java ${major}`
   )
 
-  const label = alreadyInstalled ? `Re-download Java ${major}` : `Download Java ${major}`
+  const label = alreadyInstalled ? `Tải lại Java ${major}` : `Tải Java ${major}`
   const hint = MAJOR_LABEL[major] ?? `Java ${major}`
 
   return (
@@ -135,7 +135,7 @@ function DownloadButton({ major }: { major: (typeof REQUIRED_MAJORS)[number] }) 
           ) : (
             <Download className="size-3.5" />
           )}
-          {isDownloading ? 'Downloading…' : `Java ${major}`}
+          {isDownloading ? 'Đang tải…' : `Java ${major}`}
         </Button>
       </TooltipTrigger>
       <TooltipContent>{hint}</TooltipContent>
@@ -180,7 +180,7 @@ export function JavaManagerSection() {
 
       <div className="rounded-lg border border-white/5 bg-slate-950/40 px-3 py-2">
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
-          Required by Minecraft version
+          Phiên bản Java cần cho từng bản Minecraft
         </p>
         <div className="grid grid-cols-4 gap-2 text-[11px]">
           {(
@@ -207,7 +207,7 @@ export function JavaManagerSection() {
           <div className="flex items-center gap-2">
             <HardDrive className="size-3.5 text-muted" />
             <span className="text-xs font-semibold text-ink">
-              Detected installations
+              Các bản Java đã tìm thấy
             </span>
             {javaInstalls.length > 0 && (
               <Badge variant="muted" className="text-[10px]">
@@ -221,7 +221,7 @@ export function JavaManagerSection() {
             className="size-6 text-muted hover:text-ink"
             onClick={() => void loadJavaInstalls()}
             disabled={javaInstallsLoading}
-            aria-label="Refresh Java list"
+            aria-label="Quét lại Java"
             id="btn-java-refresh"
           >
             <RefreshCw className={`size-3.5 ${javaInstallsLoading ? 'animate-spin' : ''}`} />
@@ -232,15 +232,15 @@ export function JavaManagerSection() {
           {javaInstallsLoading && javaInstalls.length === 0 && (
             <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted">
               <Loader2 className="size-4 animate-spin" />
-              Scanning for Java installations…
+              Đang tìm các bản Java đã cài…
             </div>
           )}
 
           {!javaInstallsLoading && javaInstalls.length === 0 && (
             <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 py-5 text-center">
-              <p className="text-xs font-medium text-amber-300">No Java installations found</p>
+              <p className="text-xs font-medium text-amber-300">Không tìm thấy Java</p>
               <p className="mt-1 text-[11px] text-muted">
-                Download a managed runtime below or install Java manually.
+                Tải một bản Java bên dưới hoặc tự cài đặt Java.
               </p>
             </div>
           )}
@@ -253,11 +253,10 @@ export function JavaManagerSection() {
 
       <div>
         <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
-          Download managed runtime (Eclipse Temurin)
+          Tải Java do PhantomX quản lý (Eclipse Temurin)
         </p>
         <p className="mb-3 text-xs text-muted">
-          PhantomX sẽ tự động cài đặt và quản lý JRE bên trong thư mục data của nó.
-          Progress được hiển thị trong bảng điều khiển tác vụ.
+          PhantomX tự cài và quản lý JRE trong thư mục dữ liệu. Bạn có thể theo dõi tiến trình trong Console.
         </p>
         <div className="flex flex-wrap gap-2">
           {REQUIRED_MAJORS.map((major) => (

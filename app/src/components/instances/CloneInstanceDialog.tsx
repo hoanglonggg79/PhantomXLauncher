@@ -102,7 +102,7 @@ export function CloneInstanceDialog({
                 id="clone-name"
                 value={newName || defaultName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Instance name…"
+                placeholder="Tên instance…"
                 maxLength={64}
                 autoFocus
               />
@@ -121,7 +121,7 @@ export function CloneInstanceDialog({
                   className="mt-0.5"
                 />
                 <div className="flex flex-col">
-                  <span className="text-xs font-medium text-ink">Copy Thế giới (Saves)</span>
+                  <span className="text-xs font-medium text-ink">Sao chép thế giới</span>
                   <span className="text-[11px] text-muted">Sao chép thế giới singleplayer (<code className="text-muted/90">saves/</code>)</span>
                 </div>
               </label>
@@ -133,7 +133,7 @@ export function CloneInstanceDialog({
                   className="mt-0.5"
                 />
                 <div className="flex flex-col">
-                  <span className="text-xs font-medium text-ink">Copy Cấu Hình & Shader</span>
+                  <span className="text-xs font-medium text-ink">Sao chép cấu hình và shader</span>
                   <span className="text-[11px] text-muted">Sao chép keybinds, cài đặt đồ họa, và cấu hình mod (<code className="text-muted/90">config/, options.txt</code>)</span>
                 </div>
               </label>
@@ -145,8 +145,8 @@ export function CloneInstanceDialog({
                   className="mt-0.5"
                 />
                 <div className="flex flex-col">
-                  <span className="text-xs font-medium text-ink">Copy Mods Đã Cài</span>
-                  <span className="text-[11px] text-muted">Copy các file mod hiện tại. Bỏ chọn để bắt đầu với folder mod trống (<code className="text-muted/90">mods/</code>)</span>
+                  <span className="text-xs font-medium text-ink">Sao chép mod đã cài</span>
+                  <span className="text-[11px] text-muted">Sao chép các file mod hiện tại. Bỏ chọn để bắt đầu với thư mục mod trống (<code className="text-muted/90">mods/</code>)</span>
                 </div>
               </label>
             </div>
@@ -160,7 +160,7 @@ export function CloneInstanceDialog({
               disabled={submitting}
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              Hủy
             </Button>
             <Button
               type="submit"
@@ -169,7 +169,7 @@ export function CloneInstanceDialog({
               disabled={!!nameError || submitting}
             >
               {submitting && <Loader2 className="size-3.5 animate-spin" />}
-              {submitting ? 'Cloning…' : 'Start Cloning'}
+              {submitting ? 'Đang nhân bản…' : 'Nhân bản'}
             </Button>
           </DialogFooter>
         </form>

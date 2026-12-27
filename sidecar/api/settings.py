@@ -58,7 +58,7 @@ def read_background(filename: str):
     path = backgrounds_svc.resolve_background(filename)
     if path is None:
         raise HTTPException(status_code=404, detail="Background not found")
-    return FileResponse(path)
+    return FileResponse(path, media_type='image/webp' if path.suffix.lower() == '.webp' else None)
 
 
 @router.get("/check-update")

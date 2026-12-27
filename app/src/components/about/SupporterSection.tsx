@@ -109,7 +109,7 @@ function ActiveState({
             {redeemedAt ? ` · ${formatRedeemedAt(redeemedAt)}` : ''}
           </p>
         </div>
-        <span className="text-[10px] uppercase tracking-wider text-emerald-400/70 font-medium">Active</span>
+        <span className="text-[10px] uppercase tracking-wider text-emerald-400/70 font-medium">Đang hoạt động</span>
       </div>
 
       <div className="grid gap-1.5">
@@ -140,7 +140,7 @@ function ActiveState({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="default">Default</SelectItem>
+              <SelectItem value="default">Mặc định</SelectItem>
               <SelectItem value="cyberpunk">Cyberpunk Neon</SelectItem>
               <SelectItem value="synthwave">Synthwave</SelectItem>
             </SelectContent>

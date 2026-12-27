@@ -25,11 +25,12 @@ def search(
     sort: str = "downloads",
     page: int = 1,
     page_size: int = 20,
+    project_type: str = 'mod',
 ) -> Dict[str, Any]:
-    facets: List[List[str]] = [["project_type:mod"]]
+    facets: List[List[str]] = [[f"project_type:{project_type}"]]
     if mc_version:
         facets.append([f"versions:{mc_version}"])
-    if loader and loader.lower() not in ("any", "vanilla"):
+    if project_type == 'mod' and loader and loader.lower() not in ("any", "vanilla"):
         facets.append([f"categories:{loader.lower()}"])
     if category:
         facets.append([f"categories:{category.lower()}"])
@@ -76,7 +77,7 @@ def search(
             "loaders": [c for c in hit.get("categories", []) if c in ("fabric", "forge", "quilt", "neoforge")],
             "versions": hit.get("versions", []),
             "source": "modrinth",
-            "web_url": f"https://modrinth.com/mod/{hit.get('slug') or hit.get('project_id')}",
+            "web_url": f"https://modrinth.com/{project_type}/{hit.get('slug') or hit.get('project_id')}",
         })
 
     return {

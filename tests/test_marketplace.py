@@ -40,6 +40,19 @@ class MarketplaceTests(unittest.TestCase):
         self.assertEqual(cf.kwargs['params']['modLoaderType'], 4)
         self.assertIn(['categories:fabric'], json.loads(mr.kwargs['params']['facets']))
 
+    def test_shader_search_uses_shader_categories_without_mod_loader_filters(self):
+        self.get.side_effect = [
+            response({'data': [{'slug': 'bsl-shaders'}]}),
+            response({'hits': [{'slug': 'bsl-shaders'}]}),
+        ]
+        for source in ('curseforge', 'modrinth'):
+            result = routes.search_mods('BSL', source, '', 'forge', '', 'downloads', 1, 24, 'shader')
+            self.assertIn('/shader', result['hits'][0]['web_url'])
+        cf, mr = self.get.call_args_list
+        self.assertEqual(cf.kwargs['params']['classId'], 6552)
+        self.assertNotIn('modLoaderType', cf.kwargs['params'])
+        self.assertEqual(json.loads(mr.kwargs['params']['facets']), [['project_type:shader']])
+
     def test_project_cache_separates_sources_and_can_be_cleared(self):
         self.get.side_effect = [
             response({'title': 'First'}), response({'data': {'name': 'Second'}}),

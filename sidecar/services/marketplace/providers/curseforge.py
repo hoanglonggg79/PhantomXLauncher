@@ -64,6 +64,7 @@ def search(
     sort: str = "downloads",
     page: int = 1,
     page_size: int = 20,
+    project_type: str = 'mod',
 ) -> Dict[str, Any]:
     url = f"{CURSEFORGE_WORKER_URL}/v1/mods/search"
 
@@ -82,7 +83,7 @@ def search(
     offset = max(0, (page - 1) * page_size)
     params: Dict[str, Any] = {
         "gameId": 432,
-        "classId": 6,  # Minecraft mods, excluding modpacks and resource packs
+        "classId": 6552 if project_type == 'shader' else 6,
         "pageSize": min(50, max(1, page_size)),
         "index": offset,
         "sortField": sort_field,
@@ -92,7 +93,7 @@ def search(
         params["searchFilter"] = query
     if mc_version:
         params["gameVersion"] = mc_version
-    if loader_type > 0:
+    if project_type == 'mod' and loader_type > 0:
         params["modLoaderType"] = loader_type
     if category:
         try:
@@ -130,6 +131,7 @@ def search(
     total_count = pagination.get("totalCount", len(mod_list))
 
     hits = []
+    section = 'shaders' if project_type == 'shader' else 'mc-mods'
     for mod in mod_list:
         logo = mod.get("logo") or {}
         icon_url = logo.get("thumbnailUrl") or logo.get("url") or ""
@@ -154,7 +156,7 @@ def search(
             "loaders": [],
             "versions": [],
             "source": "curseforge",
-            "web_url": mod.get("links", {}).get("websiteUrl") or f"https://www.curseforge.com/minecraft/mc-mods/{mod.get('slug')}",
+            "web_url": (mod.get("links") or {}).get("websiteUrl") or f"https://www.curseforge.com/minecraft/{section}/{mod.get('slug')}",
         })
 
     return {

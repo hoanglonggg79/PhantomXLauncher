@@ -46,16 +46,16 @@ export function AboutPanel() {
           <CardContent className="flex flex-wrap gap-1.5">
             <Badge variant={info?.java_ok ? 'accent' : 'warn'}>
               <Cpu className="size-3" />
-              {info?.java_status ?? 'Java unknown'}
+              {info?.java_status ?? 'Chưa xác định Java'}
             </Badge>
             <Badge variant={info?.qt_available ? 'neon' : 'muted'}>
-              Qt {info?.qt_available ? 'available' : 'headless'}
+              Qt {info?.qt_available ? 'khả dụng' : 'headless'}
             </Badge>
             <Badge variant={info?.keyring_available ? 'neon' : 'muted'}>
-              Keyring {info?.keyring_available ? 'on' : 'off'}
+              Keyring {info?.keyring_available ? 'bật' : 'tắt'}
             </Badge>
             <Badge variant={info?.psutil_available ? 'neon' : 'muted'}>
-              psutil {info?.psutil_available ? 'on' : 'off'}
+              psutil {info?.psutil_available ? 'bật' : 'tắt'}
             </Badge>
             {sidecar && <Badge variant="muted">port {sidecar.port}</Badge>}
           </CardContent>
@@ -63,7 +63,7 @@ export function AboutPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Locations</CardTitle>
+            <CardTitle>Vị trí lưu trữ</CardTitle>
             <CardDescription>
               Tất cả dữ liệu của người dùng đều được lưu trữ bên ngoài thư mục hiện tại để giữ cho thư mục luôn gọn gàng.
             </CardDescription>
@@ -119,7 +119,7 @@ export function AboutPanel() {
               </svg>
               <div className="flex flex-col items-start text-left">
                 <span className="text-xs font-semibold">Github</span>
-                <span className="text-[10px] text-muted">Star repo</span>
+                <span className="text-[10px] text-muted">Gắn sao trên GitHub</span>
               </div>
               <ExternalLink className="ml-auto size-3 text-muted" />
             </Button>

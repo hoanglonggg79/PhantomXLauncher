@@ -67,7 +67,7 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
         type="button"
         role="switch"
         aria-checked={mod.enabled}
-        aria-label={mod.enabled ? 'Disable mod' : 'Enable mod'}
+        aria-label={mod.enabled ? 'Tắt mod' : 'Bật mod'}
         disabled={pending}
         onClick={onToggle}
         className={cn(
@@ -97,20 +97,20 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
         variant={mod.enabled ? 'accent' : 'muted'}
         className="shrink-0 text-[10px] px-1.5 py-0.5"
       >
-        {mod.enabled ? 'Enabled' : 'Disabled'}
+        {mod.enabled ? 'Đã bật' : 'Đã tắt'}
       </Badge>
 
       <div className="shrink-0 flex items-center gap-1">
         {confirmDelete ? (
           <>
-            <span className="text-[11px] text-amber-400 mr-1">Delete?</span>
+            <span className="text-[11px] text-amber-400 mr-1">Xóa?</span>
             <Button
               variant="danger"
               size="icon-sm"
               className="size-6"
               disabled={pending}
               onClick={onDelete}
-              aria-label="Confirm delete"
+              aria-label="Xác nhận xóa"
             >
               <CheckCircle2 className="size-3.5" />
             </Button>
@@ -119,7 +119,7 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
               size="icon-sm"
               className="size-6 text-muted hover:text-ink"
               onClick={() => setConfirmDelete(false)}
-              aria-label="Cancel delete"
+              aria-label="Hủy xóa"
             >
               <X className="size-3.5" />
             </Button>
@@ -131,7 +131,7 @@ function ModRow({ mod, instanceName: _instanceName, pending, onToggle, onDelete 
             className="size-6 opacity-0 group-hover:opacity-100 text-muted hover:text-red-400 transition-opacity"
             disabled={pending}
             onClick={() => setConfirmDelete(true)}
-            aria-label="Delete mod"
+            aria-label="Xóa mod"
           >
             <Trash2 className="size-3.5" />
           </Button>
@@ -148,7 +148,6 @@ export function ModManagerDialog() {
     mods,
     modsLoading,
     closeModManager,
-    loadMods,
     toggleMod,
     deleteMod,
     uploadMod,
@@ -161,7 +160,6 @@ export function ModManagerDialog() {
       mods: s.mods,
       modsLoading: s.modsLoading,
       closeModManager: s.closeModManager,
-      loadMods: s.loadMods,
       toggleMod: s.toggleMod,
       deleteMod: s.deleteMod,
       uploadMod: s.uploadMod,
@@ -180,15 +178,12 @@ export function ModManagerDialog() {
   const instanceName = modManagerInstance ?? ''
 
   useEffect(() => {
-    if (modManagerOpen && instanceName) {
-      void loadMods(instanceName)
-    }
     if (!modManagerOpen) {
       setSearch('')
       setFilter('all')
       setPendingFiles(new Set())
     }
-  }, [modManagerOpen, instanceName, loadMods])
+  }, [modManagerOpen])
 
   const filtered = useMemo(() => {
     let list = mods
@@ -291,7 +286,7 @@ export function ModManagerDialog() {
         <DialogHeader className="px-5 pt-5 pb-3 border-b border-white/5 flex-none">
           <DialogTitle className="flex items-center gap-2 text-base">
             <Package className="size-4 text-accent shrink-0" />
-            Quản Lý Mods
+            Quản lý mod
             {instanceName && (
               <span className="text-muted font-normal">— {instanceName}</span>
             )}
@@ -354,7 +349,7 @@ export function ModManagerDialog() {
               onClick={() => void openModsFolder(instanceName)}
             >
               <FolderOpen className="size-3.5" />
-              Mở Thư Mục Mods
+              Mở thư mục mod
             </Button>
 
             <Button
@@ -378,7 +373,7 @@ export function ModManagerDialog() {
               multiple
               className="hidden"
               onChange={(e) => void handleFiles(e.target.files)}
-              aria-label="Select .jar mod files to upload"
+              aria-label="Chọn file mod .jar để thêm"
             />
           </div>
         </div>
@@ -409,7 +404,7 @@ export function ModManagerDialog() {
               <Package className="size-8 text-muted/40" />
               <p className="text-sm font-medium text-muted">Chưa có mod nào</p>
               <p className="text-xs text-muted/70 max-w-xs">
-                Click <span className="text-ink font-medium">Thêm Mod</span> hoặc kéo thả file .jar
+                Nhấn <span className="text-ink font-medium">Thêm Mod</span> hoặc kéo thả file .jar
                 vào đây để bắt đầu.
               </p>
             </div>
@@ -438,7 +433,7 @@ export function ModManagerDialog() {
 
         <div className="px-5 py-3 border-t border-white/5 flex-none flex items-center justify-between">
           <p className="text-xs text-muted">
-            {enabledCount} enabled · {disabledCount} disabled
+            {enabledCount} đang bật · {disabledCount} đã tắt
           </p>
           <Button
             variant="outline"
@@ -446,7 +441,7 @@ export function ModManagerDialog() {
             className="text-xs"
             onClick={closeModManager}
           >
-            Close
+            Đóng
           </Button>
         </div>
       </DialogContent>

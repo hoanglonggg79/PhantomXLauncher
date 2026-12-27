@@ -16,75 +16,61 @@ export interface ModsSlice {
   openModsFolder: (instanceName: string) => Promise<boolean>
 }
 
-export const createModsSlice: AppSliceCreator<ModsSlice> = (set, get) => ({
-  modManagerOpen: false,
-  modManagerInstance: null,
-  mods: [],
-  modsLoading: false,
-
-  openModManager: (instanceName) => {
-    set({ modManagerOpen: true, modManagerInstance: instanceName, mods: [] })
-    void get().loadMods(instanceName)
-  },
-
-  closeModManager: () =>
-    set({ modManagerOpen: false, modManagerInstance: null, mods: [] }),
-
-  loadMods: async (instanceName) => {
-    set({ modsLoading: true })
+export const createModsSlice: AppSliceCreator<ModsSlice> = (set, get) => {
+  let requestId = 0
+  const mutate = async (name: string, operation: () => Promise<unknown>) => {
     try {
-      const mods = await api.listMods(instanceName)
-      set({ mods })
-    } catch (error) {
-      get().notify({ tone: 'error', message: describeError(error) })
-    } finally {
-      set({ modsLoading: false })
-    }
-  },
-
-  toggleMod: async (instanceName, filename, enabled) => {
-    try {
-      await api.toggleMod(instanceName, { filename, enabled })
-      await get().loadMods(instanceName)
+      await operation()
+      if (get().modManagerInstance === name) await get().loadMods(name)
       void get().refreshInstances()
       return true
     } catch (error) {
       get().notify({ tone: 'error', message: describeError(error) })
       return false
     }
-  },
+  }
+  return {
+    modManagerOpen: false,
+    modManagerInstance: null,
+    mods: [],
+    modsLoading: false,
 
-  deleteMod: async (instanceName, filename) => {
-    try {
-      await api.deleteMod(instanceName, filename)
-      await get().loadMods(instanceName)
-      void get().refreshInstances()
-      return true
-    } catch (error) {
-      get().notify({ tone: 'error', message: describeError(error) })
-      return false
-    }
-  },
+    openModManager: (instanceName) => {
+      set({ modManagerOpen: true, modManagerInstance: instanceName, mods: [] })
+      void get().loadMods(instanceName)
+    },
 
-  uploadMod: async (instanceName, file) => {
-    try {
-      await api.uploadMod(instanceName, file)
-      await get().loadMods(instanceName)
-      void get().refreshInstances()
-      return true
-    } catch (error) {
-      get().notify({ tone: 'error', message: describeError(error) })
-      return false
-    }
-  },
+    closeModManager: () => {
+      ++requestId
+      set({ modManagerOpen: false, modManagerInstance: null, mods: [], modsLoading: false })
+    },
 
-  openModsFolder: async (instanceName) => {
-    try {
-      await api.openModsFolder(instanceName)
-      return true
-    } catch (error) {
-      get().notify({ tone: 'error', message: describeError(error) })
-      return false
-    }
-  },
-})
+    loadMods: async (instanceName) => {
+      if (get().modManagerInstance !== instanceName) return
+      const request = ++requestId
+      set({ modsLoading: true })
+      try {
+        const mods = await api.listMods(instanceName)
+        if (request === requestId) set({ mods })
+      } catch (error) {
+        if (request === requestId) get().notify({ tone: 'error', message: describeError(error) })
+      } finally {
+        if (request === requestId) set({ modsLoading: false })
+      }
+    },
+
+    toggleMod: (name, filename, enabled) => mutate(name, () => api.toggleMod(name, { filename, enabled })),
+    deleteMod: (name, filename) => mutate(name, () => api.deleteMod(name, filename)),
+    uploadMod: (name, file) => mutate(name, () => api.uploadMod(name, file)),
+
+    openModsFolder: async (instanceName) => {
+      try {
+        await api.openModsFolder(instanceName)
+        return true
+      } catch (error) {
+        get().notify({ tone: 'error', message: describeError(error) })
+        return false
+      }
+    },
+  }
+}

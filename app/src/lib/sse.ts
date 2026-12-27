@@ -51,10 +51,8 @@ export function subscribeTask(taskId: string, handlers: TaskHandlers): () => voi
     )
   }
 
-  source.onopen = () => armWatchdog()
-
   source.onmessage = (message: MessageEvent<string>) => {
-    armWatchdog()
+    if (finished) return
 
     let event: TaskEvent
     try {
@@ -64,6 +62,8 @@ export function subscribeTask(taskId: string, handlers: TaskHandlers): () => voi
     }
 
     if (!event || typeof event !== 'object') return
+    if (!['progress', 'log', 'heartbeat', 'complete'].includes(event.type)) return
+    armWatchdog()
 
     if (event.type === 'progress') handlers.onProgress?.(event)
     else if (event.type === 'log') handlers.onLog?.(event)
@@ -79,8 +79,6 @@ export function subscribeTask(taskId: string, handlers: TaskHandlers): () => voi
     if (finished) return
     if (source.readyState === EventSource.CLOSED) {
       fail('Lost connection to the task event stream')
-    } else {
-      armWatchdog()
     }
   }
 

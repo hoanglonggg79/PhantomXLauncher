@@ -41,7 +41,7 @@ export function Header({ actions }: { actions?: ReactNode }) {
             <TooltipTrigger asChild>
               <Badge variant={java.ok ? 'accent' : 'warn'} className="h-7 px-2">
                 <Coffee className="size-3" />
-                {java.ok ? `Java ${java.major ?? '?'}` : 'No Java'}
+                {java.ok ? `Java ${java.major ?? '?'}` : 'Chưa có Java'}
               </Badge>
             </TooltipTrigger>
             <TooltipContent>
@@ -72,12 +72,12 @@ export function Header({ actions }: { actions?: ReactNode }) {
               size="icon-sm"
               onClick={() => void refreshInstances()}
               disabled={instancesLoading}
-              aria-label="Refresh instances"
+              aria-label="Làm mới danh sách instance"
             >
               <RefreshCw className={cn('size-4', instancesLoading && 'animate-spin')} />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Refresh</TooltipContent>
+          <TooltipContent>Làm mới</TooltipContent>
         </Tooltip>
 
         {taskCount > 0 && (
@@ -87,12 +87,12 @@ export function Header({ actions }: { actions?: ReactNode }) {
                 variant={consoleOpen ? 'neon' : 'ghost'}
                 size="icon-sm"
                 onClick={() => setConsoleOpen(!consoleOpen)}
-                aria-label="Toggle console"
+                aria-label="Bật/tắt Console"
               >
                 <Terminal className="size-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{consoleOpen ? 'Hide console' : 'Show console'}</TooltipContent>
+            <TooltipContent>{consoleOpen ? 'Ẩn Console' : 'Hiện Console'}</TooltipContent>
           </Tooltip>
         )}
 

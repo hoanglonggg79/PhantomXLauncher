@@ -183,7 +183,7 @@ def get_latest_log_info(max_lines: int = 40) -> Tuple[Optional[Path], str]:
 
 def get_diagnostics_context() -> Dict[str, Any]:
     core = get_core()
-    app_version = getattr(core, "APP_VERSION", "1.3.0")
+    app_version = getattr(core, "APP_VERSION", "1.3.1")
     specs = get_system_specs()
     log_path, snippet = get_latest_log_info(40)
 
@@ -215,7 +215,7 @@ def submit_bug_report(
         return {"status": "error", "message": "Spam detected."}
 
     core = get_core()
-    app_version = getattr(core, "APP_VERSION", "1.3.0")
+    app_version = getattr(core, "APP_VERSION", "1.3.1")
 
     parts = []
     if title:

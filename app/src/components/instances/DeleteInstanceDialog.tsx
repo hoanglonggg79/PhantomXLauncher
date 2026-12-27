@@ -43,15 +43,15 @@ export function DeleteInstanceDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+    <Dialog open={open} onOpenChange={(next) => { if (!submitting) onOpenChange(next) }}>
+      <DialogContent className="max-w-md grid-cols-1 [overflow-wrap:anywhere]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-red-400">
             <Trash2 className="size-4 text-red-400" />
-            Delete Instance
+            Xóa instance
           </DialogTitle>
           <DialogDescription>
-            Are you sure you want to delete <span className="text-ink font-medium">{instance.name}</span>?
+            Bạn muốn xóa instance <span className="text-ink font-medium">{instance.name}</span>?
           </DialogDescription>
         </DialogHeader>
 
@@ -61,11 +61,11 @@ export function DeleteInstanceDialog({
             <div>
               {deleteFiles ? (
                 <p>
-                  <strong>Permanent Data Deletion:</strong> All files, save worlds, shaders, and configs inside this instance folder will be deleted permanently.
+                  <strong>Xóa dữ liệu vĩnh viễn:</strong> Toàn bộ thế giới đã lưu, shader, cấu hình và các file khác trong thư mục này sẽ bị xóa. Không thể hoàn tác.
                 </p>
               ) : (
                 <p>
-                  This instance will be removed from your launcher list. Your world saves and files will stay intact on disk.
+                  Instance sẽ bị gỡ khỏi danh sách. Thế giới đã lưu và các file khác vẫn được giữ trên ổ đĩa.
                 </p>
               )}
             </div>
@@ -74,15 +74,16 @@ export function DeleteInstanceDialog({
           <label className="flex items-start gap-2.5 cursor-pointer rounded-xl border border-white/5 bg-slate-950/60 p-3 mt-1">
             <Checkbox
               checked={deleteFiles}
+              disabled={submitting}
               onCheckedChange={(c) => setDeleteFiles(c === true)}
               className="mt-0.5 border-red-400/40 data-[state=checked]:border-red-500 data-[state=checked]:bg-red-500"
             />
             <div className="flex flex-col">
               <span className="text-xs font-semibold text-red-300">
-                Permanently delete all files from disk
+                Xóa vĩnh viễn tất cả file trên ổ đĩa
               </span>
               <span className="text-[11px] text-muted">
-                Wipes the entire instance directory ({instance.game_dir || instance.name})
+                Xóa toàn bộ thư mục instance ({instance.game_dir || instance.name})
               </span>
             </div>
           </label>
@@ -96,7 +97,7 @@ export function DeleteInstanceDialog({
             disabled={submitting}
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            Hủy
           </Button>
           <Button
             type="button"
@@ -106,7 +107,7 @@ export function DeleteInstanceDialog({
             onClick={() => void handleDelete()}
           >
             {submitting && <Loader2 className="size-3.5 animate-spin" />}
-            {submitting ? 'Deleting…' : deleteFiles ? 'Delete Everything' : 'Remove from List'}
+            {submitting ? 'Đang xóa…' : deleteFiles ? 'Xóa vĩnh viễn' : 'Gỡ khỏi danh sách'}
           </Button>
         </DialogFooter>
       </DialogContent>

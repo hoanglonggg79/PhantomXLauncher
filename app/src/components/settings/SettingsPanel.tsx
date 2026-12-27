@@ -87,11 +87,11 @@ export function SettingsPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Player</CardTitle>
-            <CardDescription>Profile offline được sử dụng khi tạo lệnh khởi chạy.</CardDescription>
+            <CardTitle>Người chơi</CardTitle>
+            <CardDescription>Hồ sơ Offline được sử dụng khi tạo lệnh khởi chạy.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-1.5">
-            <Label htmlFor="username">Username</Label>
+            <Label htmlFor="username">Tên người chơi</Label>
             <Input
               id="username"
               value={draft.username}
@@ -103,12 +103,12 @@ export function SettingsPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Memory</CardTitle>
+            <CardTitle>Bộ nhớ</CardTitle>
             <CardDescription>Bộ nhớ RAM tối đa được cấp cho JVM (-Xmx).</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
             <div className="flex items-baseline justify-between">
-              <Label htmlFor="ram">Allocation</Label>
+              <Label htmlFor="ram">RAM cấp cho game</Label>
               <span className="font-mono text-sm text-neon">
                 {draft.ram} MB
                 <span className="ml-2 text-xs text-muted">
@@ -160,7 +160,7 @@ export function SettingsPanel() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Behaviour</CardTitle>
+            <CardTitle>Khi khởi chạy</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3">
             <ToggleRow
@@ -172,8 +172,8 @@ export function SettingsPanel() {
             />
             <ToggleRow
               id="close-on-launch"
-              label="Đóng launcher sau khi khởi chạy game"
-              hint="Tự động đóng PhantomX sau khi game Minecraft được khởi chạy."
+              label="Ẩn launcher khi chơi"
+              hint="PhantomX sẽ hiện lại khi bạn thoát Minecraft."
               checked={draft.close_on_launch}
               onChange={(v) => patch('close_on_launch', v)}
             />
@@ -255,7 +255,7 @@ export function SettingsPanel() {
           </Button>
           <Button variant="play" disabled={!dirty || saving} onClick={() => void submit()}>
             <Save className="size-4" />
-            {saving ? 'Saving…' : 'Save changes'}
+            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
           </Button>
         </div>
       </div>

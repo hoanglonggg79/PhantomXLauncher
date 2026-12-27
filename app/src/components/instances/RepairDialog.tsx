@@ -76,10 +76,10 @@ function InstanceRepair({ instanceName }: { instanceName: string }) {
     if (!analysis) return
     const textToCopy = `=== PHANTOMX CRASH REPORT ===
 Instance: ${instanceName}
-Loại lỗi: ${analysis.category} (${analysis.title})
-Chi tiết phát hiện: ${analysis.matched_detail || 'None'}
-Gợi ý khắc phục: ${analysis.suggestion}
-File nguồn: ${analysis.source_file}
+Error category: ${analysis.category} (${analysis.title})
+Matched detail: ${analysis.matched_detail || 'None'}
+Suggestion: ${analysis.suggestion}
+Source file: ${analysis.source_file}
 -----------------------------
 LOG SNIPPET:
 ${analysis.full_log || analysis.raw_snippet}
@@ -328,7 +328,7 @@ ${analysis.full_log || analysis.raw_snippet}
                       ) : (
                         <>
                           <Copy className="size-3.5" />
-                          <span>Copy Log</span>
+                          <span>Sao chép log</span>
                         </>
                       )}
                     </Button>

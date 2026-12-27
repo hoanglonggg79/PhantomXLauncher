@@ -47,7 +47,7 @@ export function NoticeToast() {
             <button
               onClick={() => notify(null)}
               className="ml-1 shrink-0 rounded p-0.5 text-muted transition-colors hover:text-ink"
-              aria-label="Dismiss"
+              aria-label="Đóng"
             >
               <X className="size-3.5" />
             </button>

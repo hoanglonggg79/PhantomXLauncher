@@ -13,6 +13,9 @@ const { api, initApiClient } = await vite.ssrLoadModule('/src/lib/api.ts')
 const { createMarketplaceSlice } = await vite.ssrLoadModule('/src/store/slices/marketplace-slice.ts')
 const { createInstancesSlice } = await vite.ssrLoadModule('/src/store/slices/instances-slice.ts')
 const { createTasksSlice } = await vite.ssrLoadModule('/src/store/slices/tasks-slice.ts')
+const { createModsSlice } = await vite.ssrLoadModule('/src/store/slices/mods-slice.ts')
+const { createVersionsSlice } = await vite.ssrLoadModule('/src/store/slices/versions-slice.ts')
+const { subscribeTask } = await vite.ssrLoadModule('/src/lib/sse.ts')
 
 function storeFor(slice) {
   return createStore((...args) => ({
@@ -76,6 +79,131 @@ test('a poll started before task completion cannot undo the final refresh', asyn
   old.resolve([{ running: true }])
   await poll
   assert.equal(getState().instances[0].running, false)
+})
+
+test('a slow mod list and a late toggle cannot replace the newly opened instance', async (t) => {
+  const store = storeFor(createModsSlice)
+  store.setState({ refreshInstances: async () => {} })
+  const { getState } = store
+  const old = Promise.withResolvers()
+  const toggle = Promise.withResolvers()
+  const list = t.mock.method(api, 'listMods', (name) => name === 'A' ? old.promise : Promise.resolve(['B.jar']))
+  t.mock.method(api, 'toggleMod', () => toggle.promise)
+  getState().openModManager('A')
+  const pending = getState().toggleMod('A', 'A.jar', true)
+  getState().closeModManager()
+  getState().openModManager('B')
+  await Promise.resolve()
+  old.resolve(['A.jar'])
+  toggle.resolve()
+  await pending
+  assert.equal(list.mock.callCount(), 2)
+  assert.deepEqual(getState().mods, ['B.jar'])
+  assert.equal(getState().modsLoading, false)
+})
+
+test('an old poll cannot restore a removed instance or hide a new one', async (t) => {
+  const store = storeFor(createInstancesSlice)
+  const { getState } = store
+  const a = { name: 'A' }
+  store.setState({ instances: [a], trackTask() {} })
+  const old = Promise.withResolvers()
+  t.mock.method(api, 'listInstances', () => old.promise)
+  t.mock.method(api, 'deleteInstance', async () => ({}))
+  t.mock.method(api, 'createInstance', async () => ({ instance: a }))
+  const poll = getState().refreshInstances()
+  await getState().deleteInstance('A', false)
+  old.resolve([a])
+  await poll
+  assert.deepEqual(getState().instances, [])
+  assert.equal(getState().instancesLoading, false)
+  const next = Promise.withResolvers()
+  api.listInstances.mock.mockImplementationOnce(() => next.promise)
+  const refresh = getState().refreshInstances()
+  await getState().createInstance(a)
+  next.resolve([])
+  await refresh
+  assert.deepEqual(getState().instances, [a])
+})
+
+test('rename follows the selected instance but respects a later user selection', async (t) => {
+  const store = storeFor(createInstancesSlice)
+  const { getState } = store
+  t.mock.method(api, 'updateInstance', async () => ({ instance: { name: 'C' } }))
+  t.mock.method(api, 'listInstances', async () => [{ name: 'B' }, { name: 'C' }])
+  for (const switchAway of [false, true]) {
+    getState().selectInstance('A')
+    const pending = getState().updateInstance('A', { name: 'C' })
+    if (switchAway) getState().selectInstance('B')
+    await pending
+    assert.equal(getState().selectedInstance, switchAway ? 'B' : 'C')
+  }
+})
+
+test('snapshot preference changes while a release-only list is in flight', async (t) => {
+  const { getState } = storeFor(createVersionsSlice)
+  const old = Promise.withResolvers()
+  t.mock.method(api, 'listVersions', async (snapshots) => snapshots ? { versions: ['snapshot'] } : old.promise)
+  const pending = getState().loadVersions(false)
+  await getState().loadVersions(true)
+  old.resolve({ versions: ['release'] })
+  await pending
+  assert.deepEqual(getState().versions, ['snapshot'])
+  assert.equal(getState().versionsLoading, false)
+})
+
+test('reconnect attempts do not extend the task heartbeat deadline', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const original = globalThis.EventSource
+  let stream
+  globalThis.EventSource = class {
+    static CLOSED = 2
+    readyState = 0
+    constructor() { stream = this }
+    close() { this.readyState = 2 }
+  }
+  t.after(() => { globalThis.EventSource = original })
+  initApiClient({ port: 1, token: 'test' })
+  const onError = t.mock.fn()
+  subscribeTask('test', { onError })
+  t.mock.timers.tick(5000)
+  stream.onmessage({ data: JSON.stringify({ type: 'heartbeat' }) })
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(3000)
+    stream.onerror()
+  }
+  assert.equal(onError.mock.callCount(), 0)
+  t.mock.timers.tick(1001)
+  assert.equal(onError.mock.callCount(), 1)
+  assert.equal(stream.readyState, 2)
+})
+
+test('task history stays bounded without evicting active or focused tasks', (t) => {
+  const store = storeFor(createTasksSlice)
+  store.setState({ refreshInstances: async () => {} })
+  const original = globalThis.EventSource
+  let stream
+  globalThis.EventSource = class {
+    constructor() { stream = this }
+    close() {}
+    finish() { this.onmessage({ data: JSON.stringify({ type: 'complete', success: true }) }) }
+  }
+  t.after(() => { globalThis.EventSource = original })
+  initApiClient({ port: 1, token: 'test' })
+  const { getState } = store
+  getState().trackTask('running', 'install', 'A', 'Working')
+  const active = stream
+  for (let i = 0; i < 30; i++) {
+    getState().trackTask(`task-${i}`, 'install', 'B', 'Working')
+    getState().focusTask('task-0')
+    stream.finish()
+  }
+  const tasks = getState().tasks
+  active.finish()
+  assert.equal(Object.keys(tasks).length, 21)
+  assert.equal(tasks.running.running, true)
+  assert.equal(tasks['task-0'].success, true)
+  assert.equal(Object.keys(getState().tasks).length, 20)
 })
 
 test('terminal SSE wins over a late cancel error and the launcher hides only once', async (t) => {

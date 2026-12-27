@@ -55,8 +55,10 @@ export const createInstancesSlice: AppSliceCreator<InstancesSlice> = (set, get) 
     createInstance: async (payload) => {
       try {
         const handle = await api.createInstance(payload)
+        ++refreshId
         get().trackTask(handle.task_id, 'install', handle.instance.name, 'Preparing install')
         set((state) => ({
+          instancesLoading: false,
           instances: [
             ...state.instances.filter((i) => i.name !== handle.instance.name),
             handle.instance,
@@ -92,7 +94,7 @@ export const createInstancesSlice: AppSliceCreator<InstancesSlice> = (set, get) 
     stopInstance: async (name) => {
       try {
         await api.stopInstance(name)
-        get().notify({ tone: 'info', message: `Stopped ${name}` })
+        get().notify({ tone: 'info', message: `Đã dừng ${name}` })
         await get().refreshInstances()
       } catch (error) {
         get().notify({ tone: 'error', message: describeError(error) })
@@ -102,7 +104,7 @@ export const createInstancesSlice: AppSliceCreator<InstancesSlice> = (set, get) 
     cloneInstance: async (name, payload) => {
       try {
         const handle = await api.cloneInstance(name, payload)
-        get().trackTask(handle.task_id, 'clone', handle.name, `Cloning ${name} → ${handle.name}`)
+        get().trackTask(handle.task_id, 'clone', handle.name, `Đang nhân bản ${name} → ${handle.name}`)
         return true
       } catch (error) {
         get().notify({ tone: 'error', message: describeError(error) })
@@ -114,11 +116,14 @@ export const createInstancesSlice: AppSliceCreator<InstancesSlice> = (set, get) 
       try {
         const res = await api.deleteInstance(name, deleteFiles)
         if (res.task_id) {
-          get().trackTask(res.task_id, 'delete', name, `Deleting files for ${name}`)
+          get().trackTask(res.task_id, 'delete', name, `Đang xóa file của ${name}`)
         } else {
+          ++refreshId
           set({
+            instancesLoading: false,
+            selectedInstance: get().selectedInstance === name ? '' : get().selectedInstance,
             instances: get().instances.filter((i) => i.name !== name),
-            notice: { tone: 'info', message: `Removed ${name} from list` },
+            notice: { tone: 'info', message: `Đã gỡ ${name} khỏi danh sách` },
           })
         }
         return true
@@ -132,7 +137,9 @@ export const createInstancesSlice: AppSliceCreator<InstancesSlice> = (set, get) 
       try {
         const res = await api.updateInstance(name, payload)
         set({
-          notice: { tone: 'success', message: `Updated ${res.instance.name}` },
+          selectedInstance: get().selectedInstance === name ? res.instance.name : get().selectedInstance,
+          instances: get().instances.map((item) => item.name === name ? res.instance : item),
+          notice: { tone: 'success', message: `Đã cập nhật ${res.instance.name}` },
         })
         await get().refreshInstances()
         return true

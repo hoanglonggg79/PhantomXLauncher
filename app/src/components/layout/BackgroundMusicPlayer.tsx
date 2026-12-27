@@ -130,7 +130,7 @@ export function BackgroundMusicPlayer() {
               </div>
             ) : (
               <span className="text-[11px] font-medium opacity-80">
-                {bgMusicMuted ? 'Muted' : blocked ? 'Click to play' : `${Math.round(bgMusicVolume * 100)}%`}
+                {bgMusicMuted ? 'Đã tắt tiếng' : blocked ? 'Nhấn để phát' : `${Math.round(bgMusicVolume * 100)}%`}
               </span>
             )}
           </Button>

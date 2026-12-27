@@ -86,7 +86,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 variant="ghost"
                 size="icon-sm"
                 className="size-7 text-muted hover:text-ink hover:bg-white/10"
-                aria-label="Instance actions"
+                aria-label="Thao tác với instance"
               >
                 <MoreVertical className="size-4" />
               </Button>
@@ -97,7 +97,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy}
               >
                 <FolderOpen className="size-3.5 text-muted" />
-                Mở Thư Mục
+                Mở thư mục
               </DropdownMenuItem>
 
               <DropdownMenuItem
@@ -105,7 +105,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy || instance.running}
               >
                 <Package className="size-3.5 text-muted" />
-                Quản Lý Mods
+                Quản lý mod
               </DropdownMenuItem>
 
               <DropdownMenuItem
@@ -113,7 +113,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy}
               >
                 <Edit3 className="size-3.5 text-muted" />
-                Chỉnh Sửa / Ghi Chú
+                Chỉnh sửa / ghi chú
               </DropdownMenuItem>
 
               <DropdownMenuItem
@@ -121,7 +121,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy || instance.running}
               >
                 <Copy className="size-3.5 text-muted" />
-                Nhân Bản Instance
+                Nhân bản instance
               </DropdownMenuItem>
 
               <DropdownMenuItem
@@ -129,7 +129,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy || instance.running}
               >
                 <Hammer className="size-3.5 text-muted" />
-                Sửa Chữa & Chẩn Đoán
+                Sửa chữa và chẩn đoán
               </DropdownMenuItem>
 
               <DropdownMenuItem
@@ -137,7 +137,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy}
               >
                 <AlertCircle className="size-3.5 text-amber-400" />
-                Phân Tích Crash Log
+                Phân tích crash log
               </DropdownMenuItem>
 
               <DropdownMenuSeparator />
@@ -148,7 +148,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 disabled={busy || instance.running}
               >
                 <Trash2 className="size-3.5" />
-                Xoá Instance
+                Xóa instance
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -212,7 +212,7 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
                 <Hammer className="size-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Sửa Chữa & Chẩn Đoán</TooltipContent>
+            <TooltipContent>Sửa chữa và chẩn đoán</TooltipContent>
           </Tooltip>
         </div>
       </motion.div>
@@ -223,11 +223,11 @@ export function InstanceCard({ instance, index, featured }: { instance: Instance
         onOpenChange={setCloneOpen}
       />
 
-      <DeleteInstanceDialog
+      {deleteOpen && <DeleteInstanceDialog
         instance={instance}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-      />
+      />}
 
       <EditInstanceDialog
         instance={instance}

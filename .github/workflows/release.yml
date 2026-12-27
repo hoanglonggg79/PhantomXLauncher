@@ -144,6 +144,7 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          node --test tests/store.test.mjs
           npm run tauri build -- --no-bundle
 
       - name: Assemble portable layout

@@ -18,7 +18,7 @@ export function createTaskEffects(get: () => AppState, kind: TaskKind, instanceN
   const complete = (event: TaskCompleteEvent) => {
     const cancelled = event.result?.cancelled === true
     if (!event.success && !cancelled) {
-      const detail = (event.result?.error as string) || 'Task failed'
+      const detail = (event.result?.error as string) || 'Tác vụ thất bại'
       get().notify({ tone: 'error', message: detail })
     }
     if (cancelled) {
@@ -38,7 +38,7 @@ export function createTaskEffects(get: () => AppState, kind: TaskKind, instanceN
       const major = event.result?.major
       get().notify({
         tone: 'success',
-        message: `Java ${major ?? ''} installed and configured as active runtime!`,
+        message: `Đã cài đặt và chọn Java ${major ?? ''} làm runtime!`,
       })
     }
 

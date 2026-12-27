@@ -4,7 +4,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-USER_AGENT = "PhantomXLauncher/1.3.0 (hoanglonggg79/PhantomXLauncher)"
+USER_AGENT = "PhantomXLauncher/1.3.1 (hoanglonggg79/PhantomXLauncher)"
 
 _SESSION = requests.Session()
 _SESSION.mount(

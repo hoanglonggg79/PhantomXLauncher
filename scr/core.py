@@ -34,7 +34,7 @@ from scr.system_helpers import (
     _safe_move, _safe_remove, _safe_rmtree, open_path, run_powershell_elevated_silent,
 )
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 
 class MinecraftManager(JavaManagerMixin, MinecraftMixin, LoaderMixin, ModMixin, LaunchMixin):

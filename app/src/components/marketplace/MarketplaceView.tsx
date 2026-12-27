@@ -15,6 +15,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MarketplaceSource } from '@/lib/types'
+import { openExternalUrl } from '@/lib/sidecar'
 import { cn, plainText } from '@/lib/utils'
 import { useAppStore } from '@/store/app-store'
 import fallbackIcon from '@/assets/app-icon.png'
@@ -62,6 +63,8 @@ function formatDownloads(count: number): string {
 
 export function MarketplaceView() {
   const source = useAppStore((s) => s.marketplaceSource)
+  const projectType = useAppStore((s) => s.marketplaceType)
+  const shaders = projectType === 'shader'
   const setSource = useAppStore((s) => s.setMarketplaceSource)
   const hits = useAppStore((s) => s.marketplaceHits)
   const total = useAppStore((s) => s.marketplaceTotal)
@@ -100,7 +103,15 @@ export function MarketplaceView() {
     void search()
   }
 
+  const browse = (type: 'mod' | 'shader') => {
+    setMarketplaceTab('mods')
+    if (type === projectType) return
+    setFilters({ projectType: type, query: localQuery })
+    void search()
+  }
+
   const handleSourceChange = (newSource: MarketplaceSource) => {
+    setFilters({ query: localQuery })
     setSource(newSource)
   }
 
@@ -110,17 +121,19 @@ export function MarketplaceView() {
         <div className="flex items-center gap-1.5 p-1 bg-surface-muted/50 rounded-lg border border-border/40">
           <button
             type="button"
-            onClick={() => setMarketplaceTab('mods')}
+            onClick={() => browse('mod')}
             className={cn(
               'px-3.5 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1.5',
-              marketplaceTab === 'mods'
+              marketplaceTab === 'mods' && !shaders
                 ? 'bg-accent text-accent-foreground shadow-sm'
                 : 'text-muted hover:text-ink'
             )}
           >
             <Package className="size-3.5" />
-            <span>Khám Phá Mods</span>
+            <span>Mod</span>
           </button>
+          <Button size="sm" variant={marketplaceTab === 'mods' && shaders ? 'play' : 'ghost'}
+            onClick={() => browse('shader')}>Shader</Button>
           <button
             type="button"
             onClick={() => setMarketplaceTab('modpacks')}
@@ -132,7 +145,7 @@ export function MarketplaceView() {
             )}
           >
             <FolderDown className="size-3.5" />
-            <span>Cài đặt Modpack Tự Động</span>
+            <span>Cài modpack</span>
           </button>
         </div>
 
@@ -174,7 +187,7 @@ export function MarketplaceView() {
               </div>
 
               <div className="text-xs text-muted">
-                Tìm thấy <strong className="text-ink">{total.toLocaleString()}</strong> mods
+                Tìm thấy <strong className="text-ink">{total.toLocaleString()}</strong> {projectType}
               </div>
             </div>
 
@@ -183,7 +196,7 @@ export function MarketplaceView() {
                 <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
                 <Input
                   type="text"
-                  placeholder={`Tìm mod trên ${source === 'modrinth' ? 'Modrinth' : 'CurseForge'}…`}
+                  placeholder={`Tìm ${projectType} trên ${source === 'modrinth' ? 'Modrinth' : 'CurseForge'}…`}
                   value={localQuery}
                   onChange={(e) => setLocalQuery(e.target.value)}
                   className="h-9 pl-9 text-xs"
@@ -195,7 +208,7 @@ export function MarketplaceView() {
                 onValueChange={(val) => {
                   const v = val === 'all' ? '' : val
                   setFilters({ mcVersion: v })
-                  setTimeout(() => void search(), 50)
+                  void search()
                 }}
               >
                 <SelectTrigger className="h-9 w-36 text-xs">
@@ -213,12 +226,12 @@ export function MarketplaceView() {
                 </SelectContent>
               </Select>
 
-              <Select
+              {!shaders && <Select
                 value={loader || 'all'}
                 onValueChange={(val) => {
                   const l = val === 'all' ? '' : val
                   setFilters({ loader: l })
-                  setTimeout(() => void search(), 50)
+                  void search()
                 }}
               >
                 <SelectTrigger className="h-9 w-36 text-xs">
@@ -231,13 +244,13 @@ export function MarketplaceView() {
                     </SelectItem>
                   ))}
                 </SelectContent>
-              </Select>
+              </Select>}
 
               <Select
                 value={sort}
                 onValueChange={(val) => {
                   setFilters({ sort: val })
-                  setTimeout(() => void search(), 50)
+                  void search()
                 }}
               >
                 <SelectTrigger className="h-9 w-44 text-xs">
@@ -257,18 +270,20 @@ export function MarketplaceView() {
                 <span>Tìm kiếm</span>
               </Button>
             </form>
+            {shaders && <p className="mt-2 text-xs text-muted">Chọn shader để mở trang tải. Đặt file .zip vào thư mục shaderpacks của instance dùng Iris hoặc OptiFine.</p>}
           </div>
 
           <div className="flex-1 overflow-y-auto p-6">
             {loading ? (
               <div className="flex h-64 flex-col items-center justify-center gap-3">
                 <Loader2 className="size-8 animate-spin text-accent" />
-                <p className="text-xs text-muted">Đang tìm kiếm mods…</p>
+                <p className="text-xs text-muted">Đang tìm {projectType}…</p>
               </div>
             ) : hits.length === 0 ? (
               <div className="flex h-64 flex-col items-center justify-center gap-2 text-center">
                 <Package className="size-10 text-muted opacity-40" />
-                <h3 className="text-sm font-semibold text-ink">Không tìm thấy mod nào</h3>
+                <h3 className="text-sm font-semibold text-ink">Không tìm thấy {projectType} nào</h3>
+                {!shaders && <Button size="sm" variant="outline" onClick={() => browse('shader')}>Tìm trong Shader</Button>}
                 <p className="max-w-sm text-xs text-muted">
                   Thử thay đổi từ khóa tìm kiếm hoặc bỏ bớt bộ lọc phiên bản / loader.
                 </p>
@@ -278,7 +293,7 @@ export function MarketplaceView() {
                 {hits.map((mod) => (
                   <Card
                     key={`${mod.source}-${mod.id}`}
-                    onClick={() => void openDetail(mod.source, mod.id)}
+                    onClick={() => shaders ? void openExternalUrl(mod.web_url) : void openDetail(mod.source, mod.id)}
                     className="group relative cursor-pointer overflow-hidden transition-transform hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg"
                   >
                     <CardContent className="flex flex-col gap-3 p-4">
@@ -305,7 +320,7 @@ export function MarketplaceView() {
                             </h4>
                           </div>
                           <p className="truncate text-[11px] text-muted">
-                            by {plainText(mod.author)}
+                            Tác giả: {plainText(mod.author)}
                           </p>
                           <div className="mt-1 flex items-center gap-2 text-[10px] text-muted">
                             <span className="flex items-center gap-0.5">

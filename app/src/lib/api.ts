@@ -321,6 +321,7 @@ export const api = {
   },
 
   async marketplaceSearch(params: {
+    project_type?: 'mod' | 'shader'
     q?: string
     source?: MarketplaceSource
     mc_version?: string
