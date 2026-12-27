@@ -109,7 +109,7 @@ export const createAppSlice: AppSliceCreator<AppSlice> = (set, get) => ({
       } else if (!silent) {
         get().notify({
           tone: 'info',
-          message: 'Bạn đang dùng phiên bản mới nhất.',
+          message: `Bạn đang dùng phiên bản mới nhất (v${res.current_version}).`,
         })
       }
     } catch (error) {
